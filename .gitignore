@@ -1,0 +1,6 @@
+node_modules/
+.venv/
+*.mp4
+eval/.cache/
+tests/out/
+__pycache__/
