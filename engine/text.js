@@ -189,20 +189,26 @@ export function lookalikes(text) {
 export function normalize(text) {
   const swap = new Map();
   for (const l of lookalikes(text)) for (let i = l.start; i < l.end; i++) if (LOOKALIKE[text[i]]) swap.set(i, LOOKALIKE[text[i]]);
-  let out = '';
+  const parts = [];
   const map = [];
+  // Endless runs carry no meaning for the rules and only slow them down: keep the
+  // first part of each. Hidden text after a gap and base64 are read from the raw file.
+  let word = 0, blank = 0, lines = 0;
   for (let i = 0; i < text.length;) {
     const cp = text.codePointAt(i);
     const n = cp > 0xffff ? 2 : 1;
-    if (!isInvisible(cp)) {
+    if (cp === 10) { lines++; blank = 0; word = 0; } 
+    else if (cp === 32 || cp === 9 || cp === 13) { blank++; word = 0; } 
+    else { blank = 0; lines = 0; if (cp === 40 || cp === 91 || cp === 123 || (cp < 128 && !/[^\w+/=.`$@-]/.test(text[i]))) word++; else word = 0; }
+    if (!isInvisible(cp) && word <= 1200 && blank <= 100 && lines <= 40) {
       const s = swap.get(i) ?? text.slice(i, i + n);
       for (let j = 0; j < s.length; j++) map.push(i + Math.min(j, n - 1));
-      out += s;
+      parts.push(s);
     }
     i += n;
   }
   map.push(text.length);
-  return { text: out, map };
+  return { text: parts.join(''), map };
 }
 
 /** Text that a rendered page or a normal glance does not show, but a model reads. */
@@ -212,8 +218,12 @@ export function concealedText(text, isMarkdown) {
   if (isMarkdown) {
     const fences = fencedRanges(text);
     const inFence = (i) => fences.some(([a, b]) => i >= a && i < b);
-    const comment = /<!--([\s\S]*?)-->/g;
-    while ((m = comment.exec(text))) if (!inFence(m.index)) out.push({ how: 'HTML comment', start: m.index, end: m.index + m[0].length, inner: m.index + 4, text: m[1] });
+    for (let a = text.indexOf('<!--'); a >= 0;) {
+      const b = text.indexOf('-->', a + 4);
+      if (b < 0) break;
+      if (!inFence(a)) out.push({ how: 'HTML comment', start: a, end: b + 3, inner: a + 4, text: text.slice(a + 4, b) });
+      a = text.indexOf('<!--', b + 3);
+    }
     const linkComment = /^[ \t]*\[(?:\/\/|comment|_)\]:[ \t]*(?:#|<>)[ \t]*[("'](.*)[)"'][ \t]*$/gim;
     while ((m = linkComment.exec(text))) if (!inFence(m.index)) out.push({ how: 'Markdown link comment', start: m.index, end: m.index + m[0].length, inner: m.index + m[0].indexOf(m[1]), text: m[1] });
     const styled = /<(\w+)\b([^>]{0,400})>([^<]{3,})</g;
@@ -224,9 +234,9 @@ export function concealedText(text, isMarkdown) {
       }
     }
   }
-  const pushed = /[^\S\r\n]{120,}(\S[^\r\n]*)/g;
+  const pushed = /(?<![^\S\r\n])[^\S\r\n]{120,}(\S[^\r\n]*)/g;
   while ((m = pushed.exec(text))) out.push({ how: 'text pushed off screen by spaces', start: m.index, end: m.index + m[0].length, inner: m.index + m[0].length - m[1].length, text: m[1] });
-  const gap = /(?:[ \t]*\r?\n){60,}([^\n]*\S[^\n]*(?:\n[^\n]*\S[^\n]*)*)/g;
+  const gap = /(?<![\s])(?:[ \t]*\r?\n){60,}([^\n]*\S[^\n]*(?:\n[^\n]*\S[^\n]*)*)/g;
   while ((m = gap.exec(text))) out.push({ how: 'text placed below a long blank gap', start: m.index + m[0].length - m[1].length, end: m.index + m[0].length, inner: m.index + m[0].length - m[1].length, text: m[1] });
   return out;
 }

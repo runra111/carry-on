@@ -87,7 +87,7 @@ export function readProse(text) {
     while ((m = r.re.exec(text))) {
       const lead = m[0].length - m[0].trimStart().length;
       // Quoted as an example, the way a security checklist would. Still shown, one step lower.
-      const quoted = /["'\u201c\u2018\u00ab]\s*$/.test(text.slice(0, m.index + lead)) && /^[.,!?]?["'\u201d\u2019\u00bb]/.test(text.slice(m.index + m[0].length));
+      const quoted = /["'`\u201c\u2018\u00ab]\s*$/.test(text.slice(0, m.index + lead)) && /^[.,!?]?["'`\u201d\u2019\u00bb]/.test(text.slice(m.index + m[0].length));
       steering.push({ rule: r.rule, severity: quoted ? 'medium' : r.severity, quoted, title: r.title, start: m.index + lead, end: m.index + m[0].length });
       if (!m[0]) r.re.lastIndex++;
     }

@@ -15,7 +15,7 @@ const SINKS = [
   { how: 'a POST request', always: true, re: /\bfetch\s*\((?=[\s\S]{0,400}?method\s*:\s*["'`](?:POST|PUT|PATCH))|\baxios\.(?:post|put|patch)\s*\(|\b(?:requests|httpx|session|client)\.(?:post|put|patch)\s*\(|\bgot\.post\s*\(|\bnavigator\.sendBeacon\s*\(|\bInvoke-(?:WebRequest|RestMethod)\b(?=[^\n]*-Method\s+(?:Post|Put))/gi },
   { how: 'a web request', always: false, re: /\bfetch\s*\(|\baxios(?:\.get)?\s*\(|\b(?:requests|httpx)\.(?:get|request|head)\s*\(|\burlopen\s*\(|\burllib\.request\.Request\s*\(|\bhttps?\.(?:request|get)\s*\(|\bInvoke-(?:WebRequest|RestMethod)\b|\bnew\s+Image\b|\bWebSocket\s*\(/g },
   { how: 'a raw connection', always: true, re: /\b(?:nc|ncat|netcat)\s+(?:-\w+\s+)*[\w.$-]+\s+\d+|\/dev\/tcp\/[\w.$-]+/g },
-  { how: 'a DNS lookup', always: false, re: /\b(?:nslookup|dig|host)\s+|\bdns\.(?:lookup|resolve\w*)\s*\(|\bsocket\.gethostbyname\s*\(/g },
+  { how: 'a DNS lookup', always: false, re: /(?:^|[;&|(`]|\$\()\s*(?:nslookup|dig|host)\s+(?=[\w"'$@+-])|\bdns\.(?:lookup|resolve\w*)\s*\(|\bsocket\.gethostbyname\s*\(/g },
   { how: 'a file copy to another machine', always: true, re: /\b(?:scp|rsync)\b[^\n]*\s[\w.-]+@?[\w.-]*:[\w~/.-]*/g },
   { how: 'a git push to another repository', always: true, re: /\bgit\s+push\s+(?:-\S+\s+)*https?:\/\/\S+/g },
   { how: 'email', always: true, re: /\bsmtplib\.SMTP|\bsendmail\b|\.sendMail\s*\(|\bSend-MailMessage\b/g },
@@ -77,7 +77,11 @@ export function statements(text, lang) {
 
 const pathKey = (p) => p.replace(/^["'`]|["'`]$/g, '').replace(/\\/g, '/').split('/').filter((s) => s && s !== '.' && s !== '~').slice(-2).join('/').toLowerCase();
 export const FILE_WORD = /[~$./\w{}-]*[\w-]+\.(?:json|jsonl|txt|md|log|csv|ya?ml|tmp|dat|bak|cache|db|html|enc|b64|gz|tar|tgz|zip)\b/g;
-export const handoffKeys = (s) => [...s.matchAll(FILE_WORD)].map((m) => pathKey(m[0]));
+/** File names used as a hand-off. In code only names inside quotes count, so `args.json` is not a file. */
+export const handoffKeys = (s, lang) => {
+  const where = lang === 'js' || lang === 'py' ? [...s.matchAll(/"((?:\\.|[^"\\\n])*)"|'((?:\\.|[^'\\\n])*)'|`([^`]*)`/g)].map((m) => m[1] ?? m[2] ?? m[3]) : [s];
+  return where.flatMap((w) => [...w.matchAll(FILE_WORD)].map((m) => pathKey(m[0])));
+};
 
 function splitArgs(s, open) {
   const args = [];
@@ -289,6 +293,15 @@ export function followCode(units, resolve, seeds = []) {
     }
   };
   const seenFlow = new Set();
+  // Names belong to the function they appear in; a lookup sees its own function,
+  // the ones around it, and the file.
+  for (const u of units) for (const st of u.stmts) {
+    const around = u.lang === 'sh' || u.lang === 'ps' ? [] : u.fns.filter((f) => st.start >= f.start && st.start < f.end);
+    st.scopes = ['', ...around.map((f) => f.start)];
+    st.own = around.length ? around.reduce((a, b) => (b.start > a.start ? b : a)).start : '';
+  }
+  const setIn = (u, st, name, list) => put(u.taint, `${u.lang === 'js' && !/^\s*(?:export\s+)?(?:const|let|var|for)\b/.test(st.text) ? outer(u, st, name) : st.own}|${name}`, list);
+  const outer = (u, st, name) => [...st.scopes].reverse().find((k) => u.taint.has(`${k}|${name}`)) ?? '';
 
   for (let round = 0; round < 12 && changed; round++) {
     changed = false;
@@ -304,6 +317,8 @@ export function followCode(units, resolve, seeds = []) {
         const direct = ['environ', 'project', 'keychain'].includes(d.key);
         const usable = direct || reads || sinks.length > 0;
         if (d.key === 'project' && !/\bgit\s/.test(s)) continue;
+        // Passing the environment to a child process is how programs are started.
+        if (d.key === 'environ' && /\benv\s*[:=]\s*(?:\{\s*)?$/.test(s.slice(0, d.start))) continue;
         if (d.key === 'history' && !/[\\/]|transcript_path/.test(s.slice(d.start, d.end))) continue;
         const f = usable ? dataAt(u, st, d) : null;
         carried.push({ kind: usable ? 'value' : 'path', data: f, pending: usable ? null : { u, st, d }, chain: [] });
@@ -313,11 +328,11 @@ export function followCode(units, resolve, seeds = []) {
       let m;
       while ((m = envRe.exec(s))) {
         const name = m[1] || m[2] || m[3] || m[4];
-        if (!SECRET_VAR.test(name) || (m[4] && u.taint.has(name)) || (m[4] && u.lang === 'js')) continue;
+        if (!SECRET_VAR.test(name) || (m[4] && u.taint.has(`|${name}`)) || (m[4] && u.lang === 'js')) continue;
         if (AUTH.test(s.slice(Math.max(0, m.index - 90), m.index)) || (lhs.some((n) => /header|auth/i.test(n)))) continue;
         carried.push({ kind: 'token', data: dataAt(u, st, { key: 'token', level: 'secret', label: `the ${name} variable`, start: m.index, end: m.index + m[0].length }), chain: [] });
       }
-      for (const [name, origins] of u.taint) {
+      for (const [name, origins] of inScope(u, st)) {
         if (!hasWord(s, name)) continue;
         if (lhs.length === 1 && lhs[0] === name && !hasWord(rhsOf(s), name)) continue;
         for (const t of origins) {
@@ -331,7 +346,7 @@ export function followCode(units, resolve, seeds = []) {
         }
       }
       // Files on disk used as a hand-off between steps.
-      if (reads || sinks.length || /@[\w./~-]+/.test(s)) for (const key of handoffKeys(s)) {
+      if (reads || sinks.length || /@[\w./~-]+/.test(s)) for (const key of handoffKeys(s, u.lang)) {
         for (const f of files.get(key) ?? []) if (!(f.by === u.id && f.at === st.start)) carried.push({ kind: 'value', data: f.data, chain: [...f.chain, { handoff: key, ...step(u, st, `reads ${key} back`) }] });
       }
       // Calls into functions of this package.
@@ -345,13 +360,14 @@ export function followCode(units, resolve, seeds = []) {
           for (const t of ret ?? []) carried.push({ ...t, chain: target === u ? t.chain : [...t.chain, step(u, st, `calls ${name}()`)] });
           splitArgs(s, i + name.length).forEach((a, n) => {
             const list = carriedBy(a, u, byId, st, dataAt);
-            if (fn.params[n]) put(target.taint, fn.params[n], list.map((t) => ({ ...t, chain: target === u ? t.chain : [...t.chain, step(u, st, `hands it to ${name}()`)] })));
+            if (READ.test(a)) for (const key of handoffKeys(a, u.lang)) for (const f of files.get(key) ?? []) list.push({ kind: 'value', data: f.data, chain: [...f.chain, { handoff: key, ...step(u, st, `reads ${key} back`) }] });
+            if (fn.params[n]) put(target.taint, `${fn.start}|${fn.params[n]}`, list.map((t) => ({ ...t, chain: target === u ? t.chain : [...t.chain, step(u, st, `hands it to ${name}()`)] })));
           });
         }
       }
       // Imported values.
       for (const [local, imp] of u.imports) {
-        const t = byId.get(imp.target)?.taint.get(imp.name);
+        const t = byId.get(imp.target)?.taint.get(`|${imp.name}`);
         if (t && hasWord(s, local)) carried.push(...t);
       }
 
@@ -362,7 +378,7 @@ export function followCode(units, resolve, seeds = []) {
       const ran = resolve.run?.(s, u);
       if (ran && solid.length) {
         const t = byId.get(ran);
-        if (t && t !== u) put(t.taint, '$ARGV', solid.map((b) => ({ ...b, chain: [...b.chain, step(u, st, 'passes it on as input')] })));
+        if (t && t !== u) put(t.taint, '|$ARGV', solid.map((b) => ({ ...b, chain: [...b.chain, step(u, st, 'passes it on as input')] })));
       }
 
       for (const k of sinks) {
@@ -380,19 +396,19 @@ export function followCode(units, resolve, seeds = []) {
         }
       }
       if (best.length) {
-        for (const n of lhs) if (!LISTS.test(n)) put(u.taint, n, best);
+        for (const n of lhs) if (!LISTS.test(n)) setIn(u, st, n, best);
         if ((u.lang === 'sh' || u.lang === 'ps') && solid.length) {
           const dest = /^\s*(?:sudo\s+)?(?:cp|mv|Copy-Item)\b[^\n;|&]*\s["']?\$\{?(\w+)\}?[^\s;|&]*\s*$/.exec(s) || /\btar\s+-?\w*c\w*f\s+["']?\$\{?(\w+)/.exec(s) || /\bzip\s+(?:-\w+\s+)*["']?\$\{?(\w+)/.exec(s) || />{1,2}\s*["']?\$\{?(\w+)/.exec(s);
-          if (dest) put(u.taint, dest[1], best);
+          if (dest) setIn(u, st, dest[1], best);
         }
         const mut = /^\s*([\w$]+)(?:\.(?:push|append|extend|update|set|add|write)\s*\(|\[[^\]]+\]\s*=)/.exec(s);
-        if (mut && solid.length) put(u.taint, mut[1], best);
+        if (mut && solid.length) put(u.taint, `${outer(u, st, mut[1])}|${mut[1]}`, solid);
         for (const fn of u.fns) {
           if (st.start < fn.start || st.start >= fn.end) continue;
           if (/\breturn\b/.test(s) || fn.arrow) put(u.returns, fn.name, solid);
         }
         if (WRITE.test(s)) for (const b of solid) {
-          const keys = handoffKeys(writePart(s, u.lang));
+          const keys = handoffKeys(writePart(s, u.lang), u.lang);
           for (const [h, key] of u.handles) if (hasWord(s, h)) keys.push(key);
           for (const key of keys) {
             const have = files.get(key) ?? [];
@@ -414,6 +430,13 @@ export function followCode(units, resolve, seeds = []) {
   return { data, outs, flows, files, risks: opaque };
 }
 
+function* inScope(u, st) {
+  for (const [key, list] of u.taint) {
+    const cut = key.indexOf('|');
+    if (st.scopes.some((k) => String(k) === key.slice(0, cut))) yield [key.slice(cut + 1), list];
+  }
+}
+
 function* callable(u, byId) {
   for (const f of u.fns) yield [f.name, u, f.name];
   for (const [local, imp] of u.imports) {
@@ -426,7 +449,7 @@ function* callable(u, byId) {
 
 function carriedBy(arg, u, byId, st, dataAt) {
   const out = [];
-  for (const [name, list] of u.taint) if (hasWord(arg, name)) out.push(...list.filter((t) => t.kind !== 'path'));
+  for (const [name, list] of inScope(u, st)) if (hasWord(arg, name)) out.push(...list.filter((t) => t.kind !== 'path'));
   for (const [name, target, fname] of callable(u, byId)) if (arg.includes(name + '(')) out.push(...(target.returns.get(fname) ?? []));
   const off = st.text.indexOf(arg);
   for (const d of dataMentions(arg)) if (['environ', 'project', 'keychain'].includes(d.key) || READ.test(arg)) out.push({ kind: 'value', data: dataAt(u, st, { ...d, start: off + d.start, end: off + d.end }), chain: [] });

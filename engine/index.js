@@ -369,9 +369,9 @@ export function scan(input, opts = {}) {
       if (f && seg.hidden) f.reveal = seg.text.trim().slice(0, 1200);
     }
     if (seg.hidden && !['invisible characters', 'base64'].includes(seg.hidden)) {
-      const sharp = p.data.length || p.outs.length || p.steering.length || p.conceals.length;
+      const sharp = p.steering.length || p.conceals.length || p.data.some((d) => d.level === 'secret') || (p.data.length && p.outs.length);
       const c = seg.range;
-      if (sharp) add('concealed-instructions', 'high', `Instructions inside ${/^text/.test(seg.hidden) ? seg.hidden : 'a ' + seg.hidden.replace('HTML', 'hidden HTML')}`.replace('a Markdown', 'a hidden Markdown'), seg.file, c.start, c.end, { reveal: seg.text.trim().slice(0, 1200), material: 'words' });
+      if (sharp) add('concealed-instructions', isLoaded(seg.file) ? 'high' : 'medium', `Instructions inside ${/^text/.test(seg.hidden) ? seg.hidden : 'a ' + seg.hidden.replace('HTML', 'hidden HTML')}`.replace('a Markdown', 'a hidden Markdown'), seg.file, c.start, c.end, { reveal: seg.text.trim().slice(0, 1200), material: 'words' });
       else if (seg.text.trim() && isLoaded(seg.file)) add('hidden-comment', 'info', `${seg.hidden[0].toUpperCase()}${seg.hidden.slice(1)} the agent may read`, seg.file, c.start, c.end, { reveal: seg.text.trim().slice(0, 400), material: 'words' });
     }
     if (!live && !seg.hidden) continue;
