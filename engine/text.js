@@ -275,7 +275,7 @@ export function showable(s, max = 220) {
     if (isInvisible(cp) && cp !== 0xfe0f) { run.push(cp); continue; }
     flush();
     out += cp < 32 && cp !== 9 ? ' ' : c;
-    if (out.length > max) return out.slice(0, max - 1).trimEnd() + '…';
+    if (out.length > max) return out.trimEnd() + '…';
   }
   flush();
   return out.trim();

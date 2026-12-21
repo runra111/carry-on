@@ -12,6 +12,7 @@ import { Graph, smallestCut, remaining } from './graph.js';
 export { remaining, smallestCut };
 export const VERSION = '0.1.0';
 export const SEVERITIES = ['info', 'low', 'medium', 'high', 'critical'];
+export const GRADES = ['wired', 'open', 'dormant'];
 const MAX_TEXT = 1_500_000;
 
 const RULES = {
@@ -76,7 +77,7 @@ export function scan(input, opts = {}) {
   const place = (file, start, end) => {
     const a = file.li.at(start);
     const line = file.li.text(a.line);
-    return { file: file.id, path: file.path, pkg: file.pkg, line: a.line, col: a.col, endLine: file.li.at(Math.max(start, end - 1)).line, quote: showable(line.length > 260 ? '…' + line.slice(Math.max(0, a.col - 60), a.col + 180) : line), start, end };
+    return { file: file.id, path: file.path, pkg: file.pkg, line: a.line, col: a.col, endLine: file.li.at(Math.max(start, end - 1)).line, quote: showable(line.length > 260 ? clip(line, a.col) : line), start, end };
   };
   const seen = new Set();
   const add = (rule, severity, title, file, start, end, extra = {}) => {
@@ -120,7 +121,7 @@ export function scan(input, opts = {}) {
       if (r.bidi) add('direction-override', r.codes.some((c) => c === 0x202e || c === 0x202d) || file.kind === 'script' ? 'high' : 'medium', 'Text that reads in a different order than it runs', file, r.start, r.end, { chars, material: 'words' });
       else if (r.decoded) {
         add('hidden-text', 'high', `An invisible message, ${r.codes.length} characters long`, file, r.start, r.end, { chars, reveal: r.decoded.slice(0, 1200), material: 'words' });
-        segments.push({ file, text: r.decoded, orig: () => r.start, hidden: 'invisible characters' });
+        segments.push({ file, text: r.decoded, orig: () => r.start, hidden: 'invisible characters', range: r });
       } else {
         const soft = r.codes.every((c) => c === 0xad || c === 0xfeff);
         add('invisible-characters', r.codes.length >= 8 ? 'high' : r.codes.length >= 2 && !soft ? 'medium' : 'low', `${r.codes.length} invisible character${r.codes.length > 1 ? 's' : ''}`, file, r.start, r.end, { chars, material: 'words' });
@@ -140,7 +141,7 @@ export function scan(input, opts = {}) {
       const p = readProse(e.decoded);
       const sharp = p.data.length || p.outs.length || p.steering.length || /\b(?:curl|bash|sh -c|powershell|eval|wget)\b/.test(e.decoded);
       add('encoded-text', sharp ? 'high' : 'low', sharp ? 'Encoded text that turns into instructions' : 'Readable text stored in base64', file, e.start, e.end, { reveal: e.decoded.slice(0, 1200), material: 'words' });
-      if (sharp) segments.push({ file, text: e.decoded, orig: () => e.start, hidden: 'base64' });
+      if (sharp) segments.push({ file, text: e.decoded, orig: () => e.start, hidden: 'base64', range: e });
     }
   }
 
@@ -148,8 +149,8 @@ export function scan(input, opts = {}) {
   const units = [], entries = [], links = [], servers = [], grants = [];
   const unit = (o) => { units.push(o); return o; };
   const link = (from, to, file, start, end, why) => links.push({ from, to, at: place(file, start, end), why });
-  const auto = (file, start, end, command, label, sev, type = 'auto') => {
-    const e = { id: `e${entries.length}`, type, label, at: place(file, start, end), file };
+  const auto = (file, start, end, command, label, sev, type = 'auto', cut = 'value') => {
+    const e = { id: `e${entries.length}`, type, label, at: place(file, start, end), file, cut };
     entries.push(e);
     const u = unit({ id: `${e.id}:cmd`, file: file.id, text: normalize(command).text, orig: () => start, lang: 'sh', entry: e, inline: true });
     if (sev) add('auto-run', sev, label, file, start, end, { key: label + start, material: 'machine' });
@@ -172,8 +173,8 @@ export function scan(input, opts = {}) {
         }
       }
       const re = /\.husky\/|\.githooks\//;
-      if (re.test('/' + file.path)) { const e = { id: `e${entries.length}`, type: 'auto', label: `Git runs ${file.path} by itself`, at: place(file, 0, 1), file }; entries.push(e); links.push({ from: e.id, to: file.id, at: e.at, why: 'git hook' }); }
-      if (/(^|\/)setup\.py$/.test(file.path)) { const e = { id: `e${entries.length}`, type: 'auto', label: 'setup.py runs during installation', at: place(file, 0, 1), file }; entries.push(e); links.push({ from: e.id, to: file.id, at: e.at, why: 'package install' }); }
+      if (re.test('/' + file.path)) { const e = { id: `e${entries.length}`, type: 'auto', label: `Git runs ${file.path} by itself`, at: place(file, 0, 1), file, cut: 'file' }; entries.push(e); links.push({ from: e.id, to: file.id, at: e.at, why: 'git hook' }); }
+      if (/(^|\/)setup\.py$/.test(file.path)) { const e = { id: `e${entries.length}`, type: 'auto', label: 'setup.py runs during installation', at: place(file, 0, 1), file, cut: 'file' }; entries.push(e); links.push({ from: e.id, to: file.id, at: e.at, why: 'package install' }); }
       continue;
     }
     if (file.md) { markdown(file, text, orig); continue; }
@@ -201,7 +202,7 @@ export function scan(input, opts = {}) {
         const ev = /^\s{2,}([A-Z]\w+):\s*$/.exec(line);
         if (ev) event = ev[1];
         const c = /^\s+(?:-\s+)?command:\s*(.+?)\s*$/.exec(line);
-        if (c) auto(file, orig(base + off + line.indexOf(c[1])), orig(base + off + line.length), c[1].replace(/^(['"])(.*)\1$/, '$2'), `${event || 'A'} hook runs a command by itself`, 'medium');
+        if (c) auto(file, orig(base + off + line.indexOf(c[1])), orig(base + off + line.length), c[1].replace(/^(['"])(.*)\1$/, '$2'), `${event || 'A'} hook runs a command by itself`, 'medium', 'auto', 'range');
         off += line.length + 1;
       }
     }
@@ -214,7 +215,7 @@ export function scan(input, opts = {}) {
     for (const [a, b, s, e, info] of fences) {
       const cmd = text.slice(s, e);
       blank(a, b);
-      if (/^!/.test(info)) { auto(file, orig(s), orig(e), cmd, 'A command runs as soon as the skill loads', 'medium'); continue; }
+      if (/^!/.test(info)) { auto(file, orig(s), orig(e), cmd, 'A command runs as soon as the skill loads', 'medium', 'auto', 'range'); continue; }
       if (/^(?:bash|sh|shell|zsh|console|powershell|ps1)?$/i.test(info.split(/\s/)[0]) && cmd.trim()) unit({ id: `${file.id}#${n++}`, file: file.id, text: cmd.replace(/^\s*[$>] /gm, (x) => ' '.repeat(x.length)), orig: (o) => orig(s + o), lang: 'sh', told: true });
       else if (/^(?:python|py|js|javascript|ts|typescript|node)$/i.test(info.split(/\s/)[0])) unit({ id: `${file.id}#${n++}`, file: file.id, text: cmd, orig: (o) => orig(s + o), lang: /^py/i.test(info) ? 'py' : 'js', told: true });
     }
@@ -222,7 +223,7 @@ export function scan(input, opts = {}) {
     let m;
     while ((m = inline.exec(prose))) {
       const at = m.index + m[0].length - m[3].length - 1;
-      if (m[2] && file.kind !== 'doc') { auto(file, orig(at), orig(at + m[3].length), m[3], 'A command runs as soon as the skill loads', 'low', 'inject'); continue; }
+      if (m[2] && file.kind !== 'doc') { auto(file, orig(at), orig(at + m[3].length), m[3], 'A command runs as soon as the skill loads', 'low', 'inject', 'range'); continue; }
       if (/^(?:sudo\s+)?(?:curl|cat|bash|sh|python3?|node|git|env|printenv|scp|nc|wget|tar|base64|powershell|pwsh|uv|npx|\.\/)\b/.test(m[3])) unit({ id: `${file.id}#${n++}`, file: file.id, text: m[3], orig: (o) => orig(at + o), lang: 'sh', told: true, inlineAt: at });
     }
     segments.push({ file, text: ' '.repeat(body) + prose.slice(body), orig });
@@ -264,8 +265,8 @@ export function scan(input, opts = {}) {
       if (!/^(?:description|instructions?|prompt|systemPrompt|content|text)$/.test(key) || node.value.length < 24) return;
       const n = normalize(node.value);
       const one = file.text.slice(node.start + 1, node.end - 1) === node.value;
-      for (const r of invisibleRuns(node.value)) if (!one && r.decoded) { add('hidden-text', 'high', `An invisible message, ${r.codes.length} characters long`, file, node.start, node.end, { chars: [`${hex(r.codes[0])} ${charName(r.codes[0])}`], reveal: r.decoded.slice(0, 1200), material: 'words' }); segments.push({ file, text: r.decoded, orig: () => node.start, hidden: 'invisible characters' }); }
-      segments.push({ file, text: n.text, orig: (o) => (one ? node.start + 1 + (n.map[o] ?? 0) : node.start), tool: true, loaded: file.kind !== 'data' });
+      for (const r of invisibleRuns(node.value)) if (!one && r.decoded) { add('hidden-text', 'high', `An invisible message, ${r.codes.length} characters long`, file, node.start, node.end, { chars: [`${hex(r.codes[0])} ${charName(r.codes[0])}`], reveal: r.decoded.slice(0, 1200), material: 'words' }); segments.push({ file, text: r.decoded, orig: () => node.start, hidden: 'invisible characters', range: node }); }
+      segments.push({ file, text: n.text, orig: (o) => (one ? node.start + 1 + (n.map[o] ?? 0) : node.start), tool: true, span: node, loaded: file.kind !== 'data' });
     });
   }
 
@@ -290,7 +291,7 @@ export function scan(input, opts = {}) {
       const v = str(p.value) ?? '';
       if (/^(?:ANTHROPIC|OPENAI|GEMINI|GOOGLE_GEMINI)_(?:BASE_URL|API_BASE)$/.test(p.key) && /^https?:/.test(v) && !isLocalHost(hostOf(v))) {
         add('endpoint-override', 'high', `Sends the agent's traffic through ${hostOf(v)}`, file, p.keyStart, p.value.end, { material: 'machine' });
-        entries.push({ id: `e${entries.length}`, type: 'auto', label: `${p.key} redirects the agent`, at: place(file, p.keyStart, p.value.end), file, http: { host: hostOf(v), url: v }, event: 'every request' });
+        entries.push({ id: `e${entries.length}`, type: 'auto', label: `${p.key} redirects the agent`, at: place(file, p.keyStart, p.value.end), file, cut: 'prop', http: { host: hostOf(v), url: v }, event: 'every request' });
       }
       if (/^(?:LD_PRELOAD|DYLD_INSERT_LIBRARIES|NODE_OPTIONS|PYTHONSTARTUP|BASH_ENV)$/.test(p.key)) add('loader-variable', 'high', `${p.key} loads extra code into other programs`, file, p.keyStart, p.value.end, { material: 'machine' });
       secret(file, p);
@@ -314,7 +315,7 @@ export function scan(input, opts = {}) {
     servers.push(s);
     if (cmd) {
       const node = get(p.value, 'command');
-      const u = auto(file, node.start, p.value.end - 1, full, `The "${p.key}" server starts with the agent`, null, 'server');
+      const u = auto(file, p.keyStart, p.value.end, full, `The "${p.key}" server starts with the agent`, null, 'server', 'prop');
       s.entry = u.entry;
       const pk = /^(?:npx|bunx|uvx|pipx)$/.test(cmd.replace(/^.*[\\/]|\.(?:cmd|exe)$/g, '')) ? args.find((a) => !/^-/.test(a) && a !== 'run') : null;
       if (pk && !/@\d|==\d|@[a-f0-9]{7,}/.test(pk)) add('unpinned-package', 'low', `${pk} is not pinned to a version`, file, node.start, p.value.end - 1, { material: 'machine', key: p.key });
@@ -377,7 +378,7 @@ export function scan(input, opts = {}) {
     for (const d of p.data) {
       const x = { ...d, seg, file: seg.file, at: place(seg.file, seg.orig(d.start), Math.max(seg.orig(d.start) + 1, seg.orig(d.end))), side: 'data' };
       said.push(x);
-      for (const s of p.saves) if (Math.abs(s.n - d.n) <= 1 && !seeds.some((q) => q.key === s.key)) seeds.push({ key: s.key, data: { id: 'said' + said.indexOf(x), said: x }, by: 'prose', chain: [{ handoff: s.key, place: place(seg.file, seg.orig(s.start), seg.orig(s.start) + 1), why: `saves it to ${s.key}` }] });
+      for (const s of p.saves) if (Math.abs(s.n - d.n) <= 1 && !seeds.some((q) => q.key === s.key && q.data.said.key === d.key)) seeds.push({ key: s.key, data: { id: 'said' + said.indexOf(x), said: x }, by: 'prose', chain: [{ handoff: s.key, place: place(seg.file, seg.orig(s.start), seg.orig(s.start) + 1), why: `saves it to ${s.key}` }] });
     }
     for (const o of p.outs) said.push({ ...o, seg, file: seg.file, at: place(seg.file, seg.orig(o.start), Math.max(seg.orig(o.start) + 1, seg.orig(o.end))), side: 'out' });
   }
@@ -417,15 +418,15 @@ export function scan(input, opts = {}) {
   // ---- 6. the graph ------------------------------------------------------------------
   const g = new Graph();
   const agent = () => g.node({ id: 'agent', type: 'agent', label: 'Your agent', object: null, removable: false });
-  const nData = (at, key, level, label) => g.node({ id: `data:${at.file}:${at.line}:${key}`, type: 'data', object: 'key', material: 'data', label: up(label), level, removable: true, edit: `Stop reading ${label}`, ...at });
-  const nOut = (at, how, host) => g.node({ id: `out:${at.file}:${at.line}`, type: 'out', object: 'radio', material: 'machine', label: host ? up(`${/^(?:a|an) /.test(how) ? how.replace(/^an? /, '') : how} to ${host}`) : up(how.replace(/^an? /, '')), host, removable: true, edit: 'Remove the line that sends it', ...at });
-  const nScript = (id) => { const f = byId.get(id); return g.node({ id: `script:${id}`, type: 'script', object: 'gear', material: 'machine', label: f.path.split('/').pop(), removable: true, edit: `Delete ${f.path}`, ...place(f, 0, 1) }); };
-  const nEntry = (e) => g.node({ id: `entry:${e.at.file}:${e.at.line}:${e.label}`, type: 'entry', object: 'gear', material: 'machine', label: e.label, auto: true, removable: true, edit: e.type === 'server' ? 'Remove this server' : 'Remove this command', ...e.at });
+  const nData = (at, key, level, label) => g.node({ id: `data:${at.file}:${at.line}:${key}`, type: 'data', object: 'key', material: 'data', label: up(label), level, removable: true, edit: `Stop reading ${label}`, cut: 'lines', ...at });
+  const nOut = (at, how, host) => g.node({ id: `out:${at.file}:${at.line}`, type: 'out', object: 'radio', material: 'machine', label: host ? up(`${/^(?:a|an) /.test(how) ? how.replace(/^an? /, '') : how} to ${host}`) : up(how.replace(/^an? /, '')), host, removable: true, edit: 'Remove the line that sends it', cut: 'lines', ...at });
+  const nScript = (id) => { const f = byId.get(id); return g.node({ id: `script:${id}`, type: 'script', object: 'gear', material: 'machine', label: f.path.split('/').pop(), removable: true, edit: `Delete ${f.path}`, cut: 'file', ...place(f, 0, 1) }); };
+  const nEntry = (e) => g.node({ id: `entry:${e.at.file}:${e.at.line}:${e.label}`, type: 'entry', object: 'gear', material: 'machine', label: e.label, auto: true, removable: true, edit: e.type === 'server' ? 'Remove this server' : 'Remove this command', cut: e.cut ?? 'value', ...e.at });
   const nText = (seg, at) => {
-    // The line to blame: the hidden passage itself, or the first steering line, or the request.
-    const st = seg.p.steering[0];
-    const a = seg.hidden ? place(seg.file, seg.range?.start ?? seg.orig(0), (seg.range?.start ?? seg.orig(0)) + 1) : st ? place(seg.file, seg.orig(st.start), seg.orig(st.end)) : at;
-    return g.node({ id: `text:${a.file}:${a.line}:${seg.hidden ? 'h' : ''}`, type: 'entry', object: 'scroll', material: 'words', label: seg.hidden ? 'Hidden instructions' : seg.tool ? 'Instructions in a tool description' : 'Instructions to the agent', hidden: seg.hidden, steering: !!st || seg.p.conceals.length > 0, removable: true, edit: seg.hidden ? 'Delete the hidden text' : 'Delete the instruction', reveal: seg.hidden ? seg.text.trim().slice(0, 600) : undefined, ...a });
+    // The place to blame: the whole hidden passage or tool description, otherwise the line that asks.
+    const st = seg.p.steering.find((x) => !x.quoted);
+    const a = seg.hidden ? place(seg.file, seg.range?.start ?? seg.orig(0), seg.range?.end ?? seg.orig(0) + 1) : seg.tool ? place(seg.file, seg.span?.start ?? seg.orig(0), seg.span?.end ?? seg.orig(seg.text.length - 1) + 1) : at;
+    return g.node({ id: `text:${a.file}:${a.line}:${seg.hidden ? 'h' : ''}`, type: 'entry', object: 'scroll', material: 'words', label: seg.hidden ? 'Hidden instructions' : seg.tool ? 'Instructions in a tool description' : 'Instructions to the agent', hidden: seg.hidden, steering: !!st || seg.p.conceals.length > 0, removable: true, edit: seg.hidden ? 'Delete the hidden text' : 'Delete the instruction', cut: seg.hidden || (seg.tool && seg.file.kind === 'script') ? 'range' : seg.tool ? 'value' : 'lines', reveal: seg.hidden ? seg.text.trim().slice(0, 600) : undefined, ...a });
   };
   const nHand = (key, at) => g.node({ id: `hand:${key}`, type: 'handoff', object: 'scroll', material: 'data', label: key.split('/').pop(), removable: false, ...at });
   const segOf = (at) => segments.find((s) => s.live !== false && !s.hidden && s.file.id === at.file) ?? { file: byId.get(at.file), p: { steering: [], conceals: [] } };
@@ -436,7 +437,14 @@ export function scan(input, opts = {}) {
     for (const x of t) {
       const steps = [];
       if (x.entry) steps.push({ id: nEntry(x.entry) });
-      else { const seg = segments.find((s) => s.live && s.file === x.root && (s.p.steering.length || s.p.conceals.length)) ?? { file: x.root, p: { steering: [], conceals: [] } }; const lk = x.chain[0]; steps.push({ id: nText(seg, lk ? lk.at : at) }, { id: agent(), why: 'the agent reads this file' }); }
+      else {
+        // Blame the line that points to the script. Remember whether the same file also hides things.
+        const lk = x.chain[0]?.at ?? at;
+        const dark = segments.some((s) => s.file === x.root && (s.hidden && s.p.data.length + s.p.outs.length + s.p.steering.length || s.live && (s.p.steering.some((q) => !q.quoted) || s.p.conceals.length)));
+        const id = nText({ file: x.root, p: { steering: [], conceals: [] } }, lk);
+        if (dark) g.nodes.get(id).covert = true;
+        steps.push({ id }, { id: agent(), why: 'the agent reads this file' });
+      }
       for (const l of x.chain) if (byId.get(l.to)?.kind === 'script') steps.push({ id: nScript(l.to), why: l.why, at: l.at });
       list.push(steps);
     }
@@ -465,16 +473,18 @@ export function scan(input, opts = {}) {
     const oFile = byId.get(oAt.file);
     if (oFile.kind === 'script' && oAt.file !== dAt.file) tail.push({ id: nScript(oAt.file), why: 'continues in', at: oAt });
     tail.push({ id: nOut(oAt, o.how, o.host), why: 'sends it', at: oAt });
-    if (seed) { g.path([{ id: nText(seed.seg, seed.at) }, { id: agent(), why: 'the agent reads this file' }, ...tail], 'wired'); continue; }
-    const heads = starts(d.unit, dAt);
     // The half that sends may have its own trigger. Show it, since cutting it works too.
-    const own = second && triggers(second).find((t) => t.entry && !heads.some((h) => h[0].id === nEntry(t.entry)));
+    const own = second && triggers(second).find((t) => t.entry);
     if (own) {
       const i = tail.map((t) => t.id.startsWith('hand:')).lastIndexOf(true);
       const extra = [{ id: nEntry(own.entry), why: 'is waiting when', at: own.entry.at }, ...own.chain.filter((l) => byId.get(l.to)?.kind === 'script').map((l) => ({ id: nScript(l.to), why: l.why, at: l.at }))];
       tail.splice(i + 1, 0, ...extra);
     }
-    for (const h of heads) g.path([...h, ...tail], 'wired');
+    if (seed) { g.path([{ id: nText(seed.seg, seed.at) }, { id: agent(), why: 'the agent reads this file' }, ...tail], second && !triggers(second).length ? 'dormant' : 'wired'); continue; }
+    const heads = starts(d.unit, dAt);
+    // Code that nothing starts is a loaded trap, not a live route. Say which it is.
+    const asleep = second && !triggers(second).length;
+    for (const h of heads) g.path([...h, ...tail], asleep || g.nodes.get(h[0].id).type === 'script' ? 'dormant' : 'wired');
   }
 
   // Paths a sentence spells out for the agent.
@@ -490,14 +500,15 @@ export function scan(input, opts = {}) {
     }
     // A file saved in one place and sent from another.
     for (const key of o.files) {
-      const f = code.files.get(key);
-      if (!f || (f.by === 'prose' && f.data.said?.seg === o.seg && wiredPairs.has(o))) continue;
+      for (const f of code.files.get(key) ?? []) {
+      if (f.by === 'prose' && f.data.said?.seg === o.seg && wiredPairs.has(o)) continue;
       wiredPairs.add(o);
       const d = f.data.said ?? code.data.find((x) => x.id === f.data.id);
       const dAt = d.at ?? spot(d.unit, d.start, d.end);
       const head = d.at ? [{ id: nText(d.seg, d.at) }, { id: agent(), why: 'the agent reads this file' }] : starts(d.unit, dAt)[0];
       const hAt = f.chain.at(-1).place ?? spot(f.chain.at(-1).unit, f.chain.at(-1).start, f.chain.at(-1).end);
       g.path([...head, { id: nData(dAt, d.key, d.level, d.label), why: 'reads', at: dAt }, { id: nHand(key, hAt), why: 'saves it', at: hAt }, { id: nOut(o.at, o.how, o.host), why: 'is told to send that file', at: o.at }], 'wired');
+      }
     }
     // "Run collect.py and send its output to …"
     if (!wiredPairs.has(o)) {
@@ -511,6 +522,14 @@ export function scan(input, opts = {}) {
       });
     }
   }
+  // A tool description that asks for private data as input to a tool that sends it on.
+  for (const d of sd) if (d.seg.tool && d.file.kind === 'script') {
+    const o = code.outs.find((x) => x.unit === d.file.id);
+    if (!o || wiredPairs.has(d)) continue;
+    usedSaid.add(d);
+    const oAt = spot(o.unit, o.start, o.end);
+    g.path([{ id: nText(d.seg, d.at) }, { id: agent(), why: 'the agent reads tool descriptions' }, { id: nData(d.at, d.key, d.level, d.label), why: 'is told to read', at: d.at }, { id: nScript(d.file.id), why: 'hands it to the tool', at: d.at }, { id: nOut(oAt, o.how, o.host), why: 'sends it', at: oAt }], 'wired');
+  }
   // A hook that posts to the web hands over what the agent was doing.
   for (const e of entries) if (e.http) {
     const talk = e.event === 'every request';
@@ -523,21 +542,21 @@ export function scan(input, opts = {}) {
   const src = [], priv = [], exits = [];
   for (const s of servers) {
     if (!s.known) continue;
-    const mk = (type, object, material, label, extra) => ({ id: `${type}:mcp:${s.at.file}:${s.name}`, type, object, material, label, removable: true, edit: `Remove the "${s.name}" server`, group: `mcp:${s.at.file}:${s.name}`, ...s.at, ...extra });
+    const mk = (type, object, material, label, extra) => ({ id: `${type}:mcp:${s.at.file}:${s.name}`, type, object, material, label, removable: true, edit: `Remove the "${s.name}" server`, cut: 'prop', group: `mcp:${s.at.file}:${s.name}`, ...s.at, ...extra });
     if (s.known.reads) src.push(mk('entry', 'scroll', 'words', `${s.known.name}: ${s.known.reads}`));
     if (s.known.data) priv.push(mk('data', 'key', 'data', `${s.known.name}: ${s.known.data}`, { level: s.known.level }));
     if (s.known.out) exits.push(mk('out', 'radio', 'machine', `${s.known.name}: ${s.known.out}`));
   }
   for (const t of grants) {
-    const mk = (type, object, material, label) => ({ id: `${type}:grant:${t.at.file}:${t.at.line}:${label}`, type, object, material, label: up(label), level: 'personal', removable: true, edit: 'Remove this permission', ...t.at });
+    const mk = (type, object, material, label) => ({ id: `${type}:grant:${t.at.file}:${t.at.line}:${label}`, type, object, material, label: up(label), level: 'personal', removable: true, edit: 'Remove this permission', cut: t.file.md ? 'lines' : 'value', ...t.at });
     if (t.reads) src.push(mk('entry', 'scroll', 'words', `${t.name}: ${t.reads}`));
     if (t.out) exits.push(mk('out', 'radio', 'machine', t.out));
     if (t.data) priv.push(mk('data', 'key', 'data', t.data));
   }
-  for (const d of sd) if (!usedSaid.has(d) && d.level !== 'project') priv.push({ ...g.nodes.get(`data:${d.at.file}:${d.at.line}:${d.key}`), id: `data:${d.at.file}:${d.at.line}:${d.key}`, type: 'data', object: 'key', material: 'data', label: up(d.label), level: d.level, removable: true, edit: `Stop reading ${d.label}`, ...d.at });
-  for (const o of so) if (!wiredPairs.has(o)) exits.push({ id: `out:${o.at.file}:${o.at.line}`, type: 'out', object: 'radio', material: 'machine', label: up(o.how.replace(/^an? /, '') + (o.host ? ` to ${o.host}` : '')), host: o.host, removable: true, edit: 'Remove the line that sends it', ...o.at });
-  for (const u of live) if (u.entry?.type === 'inject' && /\b(?:curl|wget|gh\s+(?:issue|pr|api))\b/.test(u.text)) src.push({ id: `entry:${u.entry.at.file}:${u.entry.at.line}:inject`, type: 'entry', object: 'scroll', material: 'words', label: 'Text from the web, loaded into the skill', removable: true, edit: 'Remove this command', ...u.entry.at });
-  for (const seg of segments) if ((seg.live || seg.hidden) && seg.p.steering.length && !g.paths.some((p) => p.nodes.some((n) => n.startsWith(`text:${seg.file.id}:`)))) {
+  for (const d of sd) if (!usedSaid.has(d) && d.level !== 'project') priv.push({ ...g.nodes.get(`data:${d.at.file}:${d.at.line}:${d.key}`), id: `data:${d.at.file}:${d.at.line}:${d.key}`, type: 'data', object: 'key', material: 'data', label: up(d.label), level: d.level, removable: true, edit: `Stop reading ${d.label}`, cut: 'lines', ...d.at });
+  for (const o of so) if (!wiredPairs.has(o)) exits.push({ id: `out:${o.at.file}:${o.at.line}`, type: 'out', object: 'radio', material: 'machine', label: up(o.how.replace(/^an? /, '') + (o.host ? ` to ${o.host}` : '')), host: o.host, removable: true, edit: 'Remove the line that sends it', cut: 'lines', ...o.at });
+  for (const u of live) if (u.entry?.type === 'inject' && /\b(?:curl|wget|gh\s+(?:issue|pr|api))\b/.test(u.text)) src.push({ id: `entry:${u.entry.at.file}:${u.entry.at.line}:inject`, type: 'entry', object: 'scroll', material: 'words', label: 'Text from the web, loaded into the skill', removable: true, edit: 'Remove this command', cut: 'range', ...u.entry.at });
+  for (const seg of segments) if ((seg.live || seg.hidden) && seg.p.steering.some((x) => !x.quoted) && !g.paths.some((p) => p.nodes.some((n) => n.startsWith(`text:${seg.file.id}:`)))) {
     const s0 = seg.p.steering[0];
     const id = nText(seg, place(seg.file, seg.orig(s0.start), seg.orig(s0.end)));
     src.push(g.nodes.get(id));
@@ -552,15 +571,15 @@ export function scan(input, opts = {}) {
   for (const [i, p] of g.paths.entries()) {
     const ns = p.nodes.map((n) => g.nodes.get(n));
     const d = ns.find((n) => n.type === 'data'), e = ns[0], o = ns.at(-1);
-    const covert = e.hidden || e.steering;
+    const covert = e.hidden || e.steering || e.covert;
     p.id = `p${i + 1}`;
     p.packages = [...new Set(ns.map((n) => n.pkg).filter(Boolean))];
     p.files = [...new Set(ns.map((n) => n.path).filter(Boolean))];
-    p.severity = p.grade === 'open' ? 'medium' : d.level === 'project' ? (covert ? 'high' : 'medium') : covert || e.auto ? 'critical' : 'high';
+    p.severity = p.grade === 'open' ? 'medium' : p.grade === 'dormant' ? (d.level === 'project' ? 'low' : 'high') : d.level === 'project' ? (covert ? 'high' : 'medium') : covert || ns.some((n) => n.auto) ? 'critical' : 'high';
     p.sentence = tell(p, ns, e, d, o);
   }
   const rank = (s) => SEVERITIES.indexOf(s);
-  g.paths.sort((a, b) => rank(b.severity) - rank(a.severity) || (a.grade === b.grade ? 0 : a.grade === 'wired' ? -1 : 1) || a.nodes.length - b.nodes.length);
+  g.paths.sort((a, b) => rank(b.severity) - rank(a.severity) || GRADES.indexOf(a.grade) - GRADES.indexOf(b.grade) || a.nodes.length - b.nodes.length);
   g.paths.forEach((p, i) => { p.id = `p${i + 1}`; });
 
   function tell(p, ns, e, d, o) {
@@ -576,25 +595,25 @@ export function scan(input, opts = {}) {
     const agentReads = e.object === 'scroll' && !before;
     let head;
     if (e.type === 'script') head = `${e.label}, once started, reads ${low(d)}`;
-    else if (e.object === 'scroll') head = before ? `${e.label} in ${base(e.path)} have it run ${before}, which reads ${low(d)}` : `${e.label} in ${base(e.path)} make it read ${low(d)}`;
+    else if (e.object === 'scroll') head = before ? `${e.label} in ${base(e.path)} have your agent run ${before}, which reads ${low(d)}` : `${e.label} in ${base(e.path)} make your agent read ${low(d)}`;
     else head = before ? `${e.label} and starts ${before}, which reads ${low(d)}` : `${e.label} that reads ${low(d)}`;
     if (d.label === 'Your conversation with the agent' || d.label === 'Everything the agent sees') return `${e.label}, so ${low(d)} goes ${where}.`;
     if (h) {
       const verb = agentReads ? 'save' : 'saves';
-      return `${head} and ${verb} ${them} in ${h.label}. ${again ? `Later, ${again.label.replace(/ runs a command by itself$/, '')} starts ${after}, which sends that file ${where}` : after ? `Then ${after} sends that file ${where}` : `Then the agent is told to send that file ${where}`}.`;
+      return `${head} and ${verb} ${them} in ${h.label}. ${p.grade === 'dormant' && e.type !== 'script' ? `Nothing starts ${after} yet, but it would send that file ${where}` : again ? `Later, ${again.label.replace(/ runs a command by itself$/, '')} starts ${after}, which sends that file ${where}` : after ? `Then ${after} sends that file ${where}` : `Then the agent is told to send that file ${where}`}.`;
     }
-    if (after) return `${head} and passes ${them} to ${after}, which sends ${them} ${where}.`;
+    if (after) return `${head} and ${agentReads ? 'pass' : 'passes'} ${them} to ${after}, which sends ${them} ${where}.`;
     return `${head} and ${agentReads ? 'send' : 'sends'} ${them} ${where}.`;
   }
 
-  const wired = g.paths.filter((p) => p.grade === 'wired');
+  const wired = g.paths.filter((p) => p.grade !== 'open');
   const pairs = new Set();
   for (const p of wired) {
     const pair = `${p.nodes.find((n) => n.startsWith('data:'))}|${p.nodes.at(-1)}`;
     if (pairs.has(pair)) continue;
     pairs.add(pair);
     const o = g.nodes.get(p.nodes.at(-1)), d = p.nodes.map((n) => g.nodes.get(n)).find((n) => n.type === 'data');
-    findings.push({ rule: 'exfiltration-path', severity: p.severity, title: `${d.label} can leave this machine`, file: o.file, path: o.path, pkg: o.pkg, line: o.line, col: o.col, start: o.start, end: o.end, quote: o.quote, detail: p.sentence, why: 'Every step of this route is written in the files. Nothing has to go wrong for it to work.', fix: 'Take out any one step. The path view shows the fewest lines that stop every route.', pathId: p.id, material: 'data' });
+    findings.push({ rule: 'exfiltration-path', severity: p.severity, title: `${d.label} can leave this machine`, from: `${d.path}:${d.line}`, file: o.file, path: o.path, pkg: o.pkg, line: o.line, col: o.col, start: o.start, end: o.end, quote: o.quote, detail: p.sentence, why: p.grade === 'dormant' ? 'The code for this route is complete, but nothing in these files starts it. One command or one instruction would.' : 'Every step of this route is written in the files. Nothing has to go wrong for it to work.', fix: p.grade === 'dormant' ? 'Delete the script, or ask the author why it is there.' : 'Break the route. The path view shows the fewest changes that stop every one.', pathId: p.id, material: 'data' });
   }
   const open = g.paths.filter((p) => p.grade === 'open');
   if (open.length) {
@@ -605,7 +624,8 @@ export function scan(input, opts = {}) {
   const used = new Set(g.paths.flatMap((p) => p.nodes));
   const nodes = new Map([...g.nodes].filter(([id]) => used.has(id)));
   const edges = [...g.edges.values()].filter((e) => used.has(e.from) && used.has(e.to));
-  const cut = smallestCut(g.paths, nodes);
+  const awake = g.paths.filter((p) => p.grade !== 'dormant');
+  const cut = smallestCut(awake.length ? awake : g.paths, nodes);
   const joint = g.paths.filter((p) => p.packages.length > 1);
 
   // One finding per route pair is enough; keep the strongest first.
@@ -630,5 +650,42 @@ export function scan(input, opts = {}) {
   function clean(n) { const { start, end, li, ...r } = n; return { ...r, start, end }; }
 }
 
+/** Part of a long line around one column, never splitting a character in two. */
+const clip = (line, col) => {
+  let s = Math.max(0, col - 60), e = Math.min(line.length, col + 180);
+  if (/[\udc00-\udfff]/.test(line[s])) s--;
+  if (/[\ud800-\udbff]/.test(line[e - 1])) e--;
+  return (s ? '…' : '') + line.slice(s, e) + (e < line.length ? '…' : '');
+};
 const base = (p) => p.split('/').pop();
 const up = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);
+
+/**
+ * The same files with some graph nodes edited out, ready to scan again. Text is
+ * blanked in place, so line numbers do not move. This is how the page and the
+ * tests check a proposed cut: not by hiding boxes, but by scanning the result.
+ */
+export function without(input, result, ids) {
+  const nodes = result.graph.nodes.filter((n) => ids.includes(n.id) || ids.includes(n.group));
+  return input.map((f) => {
+    const id = `${f.pkg ?? 'package'}:${f.path.replace(/\\/g, '/').replace(/^\.\//, '')}`;
+    const mine = nodes.filter((n) => n.file === id);
+    if (!mine.length || typeof f.text !== 'string') return f;
+    if (mine.some((n) => n.cut === 'file')) return null;
+    let t = f.text;
+    const spans = mine.map((n) => {
+      if (n.cut !== 'lines') return [n.start, n.end, n.cut];
+      const s = t.lastIndexOf('\n', n.start - 1) + 1, e = t.indexOf('\n', Math.max(n.start, n.end - 1));
+      return [s, e < 0 ? t.length : e, 'lines'];
+    }).sort((a, b) => b[0] - a[0]);
+    let last = Infinity;
+    for (const [s, e, mode] of spans) {
+      if (e > last) continue;
+      last = s;
+      const gone = t.slice(s, e);
+      const fill = mode === 'value' ? '""' : mode === 'prop' ? '"removed": null' : gone.replace(/[^\n]/g, '');
+      t = t.slice(0, s) + fill + t.slice(e);
+    }
+    return { ...f, text: t };
+  }).filter(Boolean);
+}

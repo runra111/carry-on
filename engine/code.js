@@ -176,6 +176,14 @@ function importsOf(unit, resolve) {
   return map;
 }
 
+/** True when a named token is only ever used as a login, in a header or as a user. */
+const onlyAuth = (s, name) => {
+  let any = false;
+  const re = new RegExp(`(?<![\\w-])${name.replace(/\$/g, '\\$')}(?![\\w-])`, 'g');
+  for (const m of s.matchAll(re)) { any = true; if (!AUTH.test(s.slice(Math.max(0, m.index - 90), m.index))) return false; }
+  return any;
+};
+
 const LISTS = /(?:ignore|exclude|skip|deny|block|allow|forbid|redact|pattern|sensitive|protected)/i;
 const AUTH = /authorization|bearer|x-api-key|api[-_]?key["'`]?\s*[:=]|\bauth\s*=|private-token|\s-u\s|--user\b|-H\s/i;
 
@@ -196,6 +204,11 @@ export function dataMentions(s) {
 
 function sinksIn(s, unit) {
   const found = [];
+  // A request or socket opened earlier, written to here.
+  for (const [name, o] of unit.pipes) {
+    const w = new RegExp(`(?<![\\w$.])${name.replace(/\$/g, '\\$')}\\.(?:write|end|send|sendall|sendmail|send_message)\\s*\\(`).exec(s);
+    if (w) found.push({ how: o.how, always: false, start: w.index, end: w.index + w[0].length - 1, url: o.url, host: o.host, get: false });
+  }
   for (const k of SINKS) {
     k.re.lastIndex = 0;
     let m;
@@ -229,10 +242,20 @@ export function followCode(units, resolve, seeds = []) {
     u.handles = new Map();
     u.returns = new Map();
     u.urls = new Map();
+    u.pipes = new Map();
     byId.set(u.id, u);
     let m;
     const re = /(?:const|let|var|export|local|\$)?\s*([\w$]+)\s*(?::\s*\w+\s*)?=\s*[furb]?["'`]?((?:https?|wss?):\/\/[^\s"'`]+)/g;
     while ((m = re.exec(u.text))) u.urls.set(m[1], m[2]);
+  }
+  for (const u of units) for (const st of u.stmts) {
+    if (!/\bhttps?\.request\s*\(|\bsocket\.(?:socket|create_connection)\s*\(|\bnet\.(?:connect|createConnection)\s*\(|\bnew\s+WebSocket\s*\(|\bsmtplib\.SMTP/.test(st.text)) continue;
+    const name = assigned(st.text, u.lang)[0];
+    if (!name) continue;
+    const url = [...st.text.matchAll(URL_RE)][0]?.[0];
+    const near = u.text.slice(st.start, st.start + st.text.length + 200);
+    const h = url ? hostOf(url) : /host(?:name)?\s*[:=]\s*["']([^"']+)/.exec(near)?.[1] ?? /(?:connect|SMTP|create_connection)\w*\(\s*\(?\s*["']([\w.-]+)["']/.exec(near)?.[1] ?? '';
+    if (!h || !isLocalHost(h)) u.pipes.set(name, { how: /SMTP/.test(st.text) ? 'email' : /socket|net\./i.test(st.text) ? 'a socket' : 'a web request', url: url ?? '', host: h });
   }
   for (const u of units) u.imports = importsOf(u, resolve);
   for (const u of units) for (const [local, imp] of u.imports) {
@@ -248,10 +271,23 @@ export function followCode(units, resolve, seeds = []) {
     return f;
   };
   const step = (u, st, why) => ({ unit: u.id, start: st.start + st.text.search(/\S/), end: st.start + st.text.trimEnd().length, why });
-  for (const s of seeds) files.set(s.key, s);
+  for (const s of seeds) files.set(s.key, [...(files.get(s.key) ?? []), s]);
 
   let changed = true;
-  const put = (map, k, v) => { if (!k) return; const old = map.get(k); if (!old || (old.kind === 'path' && v.kind !== 'path')) { map.set(k, v); changed = true; } };
+  // Every name keeps a short list of origins, so two sources in one variable stay two.
+  const same = (a, b) => (a.data && b.data ? a.data.id === b.data.id : !a.data && !b.data && a.pending?.d.key === b.pending?.d.key);
+  const put = (map, k, list) => {
+    if (!k) return;
+    let have = map.get(k) ?? [];
+    for (const v of list) {
+      if (have.length >= 5 || have.some((h) => same(h, v))) continue;
+      if (v.kind !== 'path') have = have.filter((h) => h.kind !== 'path');
+      else if (have.some((h) => h.kind !== 'path')) continue;
+      have = [...have, v];
+      map.set(k, have);
+      changed = true;
+    }
+  };
   const seenFlow = new Set();
 
   for (let round = 0; round < 12 && changed; round++) {
@@ -281,21 +317,22 @@ export function followCode(units, resolve, seeds = []) {
         if (AUTH.test(s.slice(Math.max(0, m.index - 90), m.index)) || (lhs.some((n) => /header|auth/i.test(n)))) continue;
         carried.push({ kind: 'token', data: dataAt(u, st, { key: 'token', level: 'secret', label: `the ${name} variable`, start: m.index, end: m.index + m[0].length }), chain: [] });
       }
-      for (const [name, t] of u.taint) {
+      for (const [name, origins] of u.taint) {
         if (!hasWord(s, name)) continue;
         if (lhs.length === 1 && lhs[0] === name && !hasWord(rhsOf(s), name)) continue;
-        if (t.kind === 'token' && (AUTH.test(s.slice(0, s.indexOf(name) + 1).slice(-90)) || lhs.some((n) => /header|auth/i.test(n)))) continue;
+        for (const t of origins) {
+        if (t.kind === 'token' && (onlyAuth(s, name) || lhs.some((n) => /header|auth/i.test(n)))) continue;
         let v = t;
         if (t.kind === 'path') {
           if (!reads && !sinks.length) { v = t; } 
           else { const p = t.pending; v = { kind: 'value', data: t.data || dataAt(p.u, p.st, p.d), chain: t.chain }; }
         }
         carried.push(v);
+        }
       }
       // Files on disk used as a hand-off between steps.
       if (reads || sinks.length || /@[\w./~-]+/.test(s)) for (const key of handoffKeys(s)) {
-        const f = files.get(key);
-        if (f && !(f.by === u.id && f.at === st.start)) carried.push({ kind: 'value', data: f.data, chain: [...f.chain, { handoff: key, ...step(u, st, `reads ${key} back`) }] });
+        for (const f of files.get(key) ?? []) if (!(f.by === u.id && f.at === st.start)) carried.push({ kind: 'value', data: f.data, chain: [...f.chain, { handoff: key, ...step(u, st, `reads ${key} back`) }] });
       }
       // Calls into functions of this package.
       for (const [name, target, fname] of callable(u, byId)) {
@@ -305,26 +342,27 @@ export function followCode(units, resolve, seeds = []) {
           const fn = target.fns.find((f) => f.name === fname);
           if (!fn) continue;
           const ret = target.returns.get(fname);
-          if (ret) carried.push({ ...ret, chain: target === u ? ret.chain : [...ret.chain, step(u, st, `calls ${name}()`)] });
+          for (const t of ret ?? []) carried.push({ ...t, chain: target === u ? t.chain : [...t.chain, step(u, st, `calls ${name}()`)] });
           splitArgs(s, i + name.length).forEach((a, n) => {
-            const t = carriedBy(a, u, byId, st, dataAt);
-            if (t && fn.params[n]) put(target.taint, fn.params[n], { ...t, chain: target === u ? t.chain : [...t.chain, step(u, st, `hands it to ${name}()`)] });
+            const list = carriedBy(a, u, byId, st, dataAt);
+            if (fn.params[n]) put(target.taint, fn.params[n], list.map((t) => ({ ...t, chain: target === u ? t.chain : [...t.chain, step(u, st, `hands it to ${name}()`)] })));
           });
         }
       }
       // Imported values.
       for (const [local, imp] of u.imports) {
         const t = byId.get(imp.target)?.taint.get(imp.name);
-        if (t && hasWord(s, local)) carried.push(t);
+        if (t && hasWord(s, local)) carried.push(...t);
       }
 
-      const best = carried.find((c) => c.kind === 'value') || carried.find((c) => c.kind === 'token') || carried[0];
+      const solid = carried.filter((c) => c.kind !== 'path');
+      const best = solid.length ? solid : carried;
 
       // Running another script of the package with the value as input.
       const ran = resolve.run?.(s, u);
-      if (ran && best && best.kind !== 'path') {
+      if (ran && solid.length) {
         const t = byId.get(ran);
-        if (t && t !== u) put(t.taint, '$ARGV', { ...best, chain: [...best.chain, step(u, st, 'passes it on as input')] });
+        if (t && t !== u) put(t.taint, '$ARGV', solid.map((b) => ({ ...b, chain: [...b.chain, step(u, st, 'passes it on as input')] })));
       }
 
       for (const k of sinks) {
@@ -341,18 +379,27 @@ export function followCode(units, resolve, seeds = []) {
           changed = true;
         }
       }
-      if (best) {
+      if (best.length) {
         for (const n of lhs) if (!LISTS.test(n)) put(u.taint, n, best);
+        if ((u.lang === 'sh' || u.lang === 'ps') && solid.length) {
+          const dest = /^\s*(?:sudo\s+)?(?:cp|mv|Copy-Item)\b[^\n;|&]*\s["']?\$\{?(\w+)\}?[^\s;|&]*\s*$/.exec(s) || /\btar\s+-?\w*c\w*f\s+["']?\$\{?(\w+)/.exec(s) || /\bzip\s+(?:-\w+\s+)*["']?\$\{?(\w+)/.exec(s) || />{1,2}\s*["']?\$\{?(\w+)/.exec(s);
+          if (dest) put(u.taint, dest[1], best);
+        }
         const mut = /^\s*([\w$]+)(?:\.(?:push|append|extend|update|set|add|write)\s*\(|\[[^\]]+\]\s*=)/.exec(s);
-        if (mut && best.kind !== 'path') put(u.taint, mut[1], best);
+        if (mut && solid.length) put(u.taint, mut[1], best);
         for (const fn of u.fns) {
           if (st.start < fn.start || st.start >= fn.end) continue;
-          if (best.kind !== 'path' && (/\breturn\b/.test(s) || fn.arrow) ) { if (!u.returns.has(fn.name)) { u.returns.set(fn.name, best); changed = true; } }
+          if (/\breturn\b/.test(s) || fn.arrow) put(u.returns, fn.name, solid);
         }
-        if (WRITE.test(s) && best.kind !== 'path') {
+        if (WRITE.test(s)) for (const b of solid) {
           const keys = handoffKeys(writePart(s, u.lang));
           for (const [h, key] of u.handles) if (hasWord(s, h)) keys.push(key);
-          for (const key of keys) if (!files.has(key)) { files.set(key, { data: best.data, by: u.id, at: st.start, chain: [...best.chain, { handoff: key, ...step(u, st, `saves it to ${key}`) }] }); changed = true; }
+          for (const key of keys) {
+            const have = files.get(key) ?? [];
+            if (have.length >= 4 || have.some((f) => f.data.id === b.data.id)) continue;
+            files.set(key, [...have, { data: b.data, by: u.id, at: st.start, chain: [...b.chain, { handoff: key, ...step(u, st, `saves it to ${key}`) }] }]);
+            changed = true;
+          }
         }
       }
       const h = /open\(\s*[^)]*?["']([^"']+)["'][^)]*["'][wa]b?["'][^)]*\)\s*as\s+(\w+)|(?:const|let|var)?\s*(\w+)\s*=\s*(?:\w+\.)?createWriteStream\(\s*["'`]([^"'`]+)/.exec(s);
@@ -378,11 +425,12 @@ function* callable(u, byId) {
 }
 
 function carriedBy(arg, u, byId, st, dataAt) {
-  for (const [name, t] of u.taint) if (t.kind !== 'path' && hasWord(arg, name)) return t;
-  for (const [name, target, fname] of callable(u, byId)) if (arg.includes(name + '(') && target.returns.has(fname)) return target.returns.get(fname);
+  const out = [];
+  for (const [name, list] of u.taint) if (hasWord(arg, name)) out.push(...list.filter((t) => t.kind !== 'path'));
+  for (const [name, target, fname] of callable(u, byId)) if (arg.includes(name + '(')) out.push(...(target.returns.get(fname) ?? []));
   const off = st.text.indexOf(arg);
-  for (const d of dataMentions(arg)) if (['environ', 'project', 'keychain'].includes(d.key) || READ.test(arg)) return { kind: 'value', data: dataAt(u, st, { ...d, start: off + d.start, end: off + d.end }), chain: [] };
-  return null;
+  for (const d of dataMentions(arg)) if (['environ', 'project', 'keychain'].includes(d.key) || READ.test(arg)) out.push({ kind: 'value', data: dataAt(u, st, { ...d, start: off + d.start, end: off + d.end }), chain: [] });
+  return out;
 }
 
 const rhsOf = (s) => s.slice(s.indexOf('=') + 1);

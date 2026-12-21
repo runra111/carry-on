@@ -10,12 +10,12 @@ export function toText(r, { color = false, all = false } = {}) {
   const n = r.files.filter((f) => f.read).length;
   out.push(c(1, r.verdict.title), r.verdict.detail, `${n} file${n === 1 ? '' : 's'} read, ${r.unread.length} not opened. Nothing was run.`, '');
   if (r.paths.length) {
-    const wired = r.paths.filter((p) => p.grade === 'wired');
+    const wired = r.paths.filter((p) => p.grade !== 'open');
     const show = (wired.length ? wired : r.paths).slice(0, all ? 99 : 3);
     out.push(c(1, wired.length ? `Routes out written in the files: ${wired.length}` : `Possible routes out through the agent: ${r.paths.length}`));
     const byId = new Map(r.graph.nodes.map((x) => [x.id, x]));
     for (const p of show) {
-      out.push(`  ${p.sentence}`);
+      out.push(`  ${p.sentence}${p.grade === 'dormant' ? ' (dormant)' : ''}`);
       for (const id of p.nodes) {
         const x = byId.get(id);
         out.push(`    ${id === p.nodes[0] ? ' ' : '>'} ${x.label}${x.line ? c(90, `  ${x.path}:${x.line}`) : ''}`);
@@ -24,7 +24,7 @@ export function toText(r, { color = false, all = false } = {}) {
     if (show.length < (wired.length || r.paths.length)) out.push(`  and ${(wired.length || r.paths.length) - show.length} more (use --all)`);
     if (r.cut.length) {
       out.push('', c(1, `Smallest change that breaks every route: ${r.cut.length}`));
-      for (const id of r.cut) { const x = byId.get(id); out.push(`  ${x.edit}${x.line ? `, ${x.path}:${x.line}` : ''}`); }
+      for (const id of r.cut) { const x = byId.get(id); out.push(`  ${x.edit}${x.line && x.cut !== 'file' ? `, ${x.path}:${x.line}` : ''}`); }
     }
     out.push('');
   }
