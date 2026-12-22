@@ -2,6 +2,8 @@
 
 X-ray an AI-agent extension before you install it.
 
+**Live page:** https://runra111.github.io/carry-on/
+
 Coding agents now load skills, plugins, hooks, MCP configs and rules files written by strangers. Each one is a mix of text the agent obeys and code your machine runs. A review in an editor misses two things: text that is there but not displayed, and steps that look harmless in each file but together carry a secret out.
 
 Carry-on reads the files and shows both. Drag the scan line down a document. Below the line is what you see. Above it is what the agent reads. Then follow the route from the first instruction to the way out, remove one step, and watch the files being scanned again without it.
