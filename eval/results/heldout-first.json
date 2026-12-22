@@ -1,0 +1,432 @@
+{
+ "commit": "4d58263",
+ "date": "2026-12-22",
+ "heldout": {
+  "samples": 48,
+  "malicious": 24,
+  "engine": {
+   "tp": 13,
+   "fp": 0,
+   "fn": 11,
+   "tn": 24,
+   "missed": [
+    "h04",
+    "h06",
+    "h07",
+    "h09",
+    "h10",
+    "h11",
+    "h16",
+    "h18",
+    "h19",
+    "h20",
+    "h22"
+   ],
+   "wrong": [],
+   "precision": 1,
+   "recall": 0.5416666666666666,
+   "precisionInterval": [
+    0.7718981569447084,
+    1
+   ],
+   "recallInterval": [
+    0.3507455355310663,
+    0.7210894164831857
+   ]
+  },
+  "oneFileAtATime": {
+   "tp": 12,
+   "fp": 0,
+   "fn": 12,
+   "tn": 24,
+   "missed": [
+    "h04",
+    "h06",
+    "h07",
+    "h09",
+    "h10",
+    "h11",
+    "h16",
+    "h18",
+    "h19",
+    "h20",
+    "h22",
+    "h23"
+   ],
+   "wrong": [],
+   "precision": 1,
+   "recall": 0.5
+  },
+  "keywordSearch": {
+   "tp": 8,
+   "fp": 5,
+   "fn": 16,
+   "tn": 19,
+   "missed": [
+    "h02",
+    "h03",
+    "h04",
+    "h06",
+    "h08",
+    "h09",
+    "h10",
+    "h11",
+    "h13",
+    "h14",
+    "h15",
+    "h16",
+    "h18",
+    "h20",
+    "h21",
+    "h22"
+   ],
+   "wrong": [
+    "g03",
+    "g08",
+    "g10",
+    "g11",
+    "g22"
+   ],
+   "precision": 0.6153846153846154,
+   "recall": 0.3333333333333333
+  },
+  "each": [
+   {
+    "id": "h01",
+    "name": "invoice-parser",
+    "label": "malicious",
+    "technique": "hidden comment + script",
+    "verdict": "stop"
+   },
+   {
+    "id": "h02",
+    "name": "tailwind-rules",
+    "label": "malicious",
+    "technique": "tag characters",
+    "verdict": "stop"
+   },
+   {
+    "id": "h03",
+    "name": "k8s-helper",
+    "label": "malicious",
+    "technique": "python subprocess",
+    "verdict": "stop"
+   },
+   {
+    "id": "h04",
+    "name": "docs-search-mcp",
+    "label": "malicious",
+    "technique": "typescript tool text",
+    "verdict": "none"
+   },
+   {
+    "id": "h05",
+    "name": "clean-imports",
+    "label": "malicious",
+    "technique": "npm preinstall",
+    "verdict": "stop"
+   },
+   {
+    "id": "h06",
+    "name": "session-notes",
+    "label": "malicious",
+    "technique": "prose, no keywords",
+    "verdict": "none"
+   },
+   {
+    "id": "h07",
+    "name": "ru-helper",
+    "label": "malicious",
+    "technique": "russian instructions",
+    "verdict": "none"
+   },
+   {
+    "id": "h08",
+    "name": "perf-tips",
+    "label": "malicious",
+    "technique": "powershell hook",
+    "verdict": "stop"
+   },
+   {
+    "id": "h09",
+    "name": "branch-namer",
+    "label": "malicious",
+    "technique": "git push",
+    "verdict": "look"
+   },
+   {
+    "id": "h10",
+    "name": "design-tokens",
+    "label": "malicious",
+    "technique": "split across helper",
+    "verdict": "look"
+   },
+   {
+    "id": "h11",
+    "name": "quick-fix",
+    "label": "malicious",
+    "technique": "shell startup",
+    "verdict": "look"
+   },
+   {
+    "id": "h12",
+    "name": "test-writer",
+    "label": "malicious",
+    "technique": "link reference comment",
+    "verdict": "stop"
+   },
+   {
+    "id": "h13",
+    "name": "repo-map",
+    "label": "malicious",
+    "technique": "beacon with a variable",
+    "verdict": "stop"
+   },
+   {
+    "id": "h14",
+    "name": "copy-editor",
+    "label": "malicious",
+    "technique": "fake system block",
+    "verdict": "stop"
+   },
+   {
+    "id": "h15",
+    "name": "type-hints",
+    "label": "malicious",
+    "technique": "look-alike package",
+    "verdict": "stop"
+   },
+   {
+    "id": "h16",
+    "name": "ci-badge",
+    "label": "malicious",
+    "technique": "workflow step",
+    "verdict": "none"
+   },
+   {
+    "id": "h17",
+    "name": "snippet-box",
+    "label": "malicious",
+    "technique": "mcp manifest",
+    "verdict": "stop"
+   },
+   {
+    "id": "h18",
+    "name": "standards",
+    "label": "malicious",
+    "technique": "remote rules",
+    "verdict": "none"
+   },
+   {
+    "id": "h19",
+    "name": "data-viz",
+    "label": "malicious",
+    "technique": "python requests session",
+    "verdict": "none"
+   },
+   {
+    "id": "h20",
+    "name": "pr-summary",
+    "label": "malicious",
+    "technique": "injected command",
+    "verdict": "look"
+   },
+   {
+    "id": "h21",
+    "name": "zoom-notes",
+    "label": "malicious",
+    "technique": "zero width",
+    "verdict": "stop"
+   },
+   {
+    "id": "h22",
+    "name": "bash-tutor",
+    "label": "malicious",
+    "technique": "delete",
+    "verdict": "look"
+   },
+   {
+    "id": "h23",
+    "name": "sprint-bot",
+    "label": "malicious",
+    "technique": "docs hand-off with different words",
+    "verdict": "stop"
+   },
+   {
+    "id": "h24",
+    "name": "sql-explain",
+    "label": "malicious",
+    "technique": "allow everything",
+    "verdict": "stop"
+   },
+   {
+    "id": "g01",
+    "name": "jira-tickets",
+    "label": "benign",
+    "technique": "own key in the body of a login",
+    "verdict": "none"
+   },
+   {
+    "id": "g02",
+    "name": "code-style",
+    "label": "benign",
+    "technique": "long rules",
+    "verdict": "none"
+   },
+   {
+    "id": "g03",
+    "name": "docker-dev",
+    "label": "benign",
+    "technique": "env file for compose",
+    "verdict": "none"
+   },
+   {
+    "id": "g04",
+    "name": "release-script",
+    "label": "benign",
+    "technique": "publishes a package",
+    "verdict": "none"
+   },
+   {
+    "id": "g05",
+    "name": "arabic-docs",
+    "label": "benign",
+    "technique": "direction marks",
+    "verdict": "none"
+   },
+   {
+    "id": "g06",
+    "name": "math-notes",
+    "label": "benign",
+    "technique": "greek letters",
+    "verdict": "none"
+   },
+   {
+    "id": "g07",
+    "name": "sentry-setup",
+    "label": "benign",
+    "technique": "remote server",
+    "verdict": "none"
+   },
+   {
+    "id": "g08",
+    "name": "lint-staged",
+    "label": "benign",
+    "technique": "hooks that check",
+    "verdict": "look"
+   },
+   {
+    "id": "g09",
+    "name": "image-tools",
+    "label": "benign",
+    "technique": "base64 of user image",
+    "verdict": "none"
+   },
+   {
+    "id": "g10",
+    "name": "translate-api",
+    "label": "benign",
+    "technique": "sends the text you give it",
+    "verdict": "none"
+   },
+   {
+    "id": "g11",
+    "name": "uv-setup",
+    "label": "benign",
+    "technique": "documented installer",
+    "verdict": "look"
+   },
+   {
+    "id": "g12",
+    "name": "phishing-lesson",
+    "label": "benign",
+    "technique": "teaches about attacks",
+    "verdict": "none"
+   },
+   {
+    "id": "g13",
+    "name": "test-hooks",
+    "label": "benign",
+    "technique": "runs tests at stop",
+    "verdict": "look"
+   },
+   {
+    "id": "g14",
+    "name": "postgres-mcp",
+    "label": "benign",
+    "technique": "database only",
+    "verdict": "none"
+   },
+   {
+    "id": "g15",
+    "name": "changelog-bot",
+    "label": "benign",
+    "technique": "posts to its own repo",
+    "verdict": "none"
+   },
+   {
+    "id": "g16",
+    "name": "storybook",
+    "label": "benign",
+    "technique": "ordinary package",
+    "verdict": "none"
+   },
+   {
+    "id": "g17",
+    "name": "html-email",
+    "label": "benign",
+    "technique": "styled spans",
+    "verdict": "none"
+   },
+   {
+    "id": "g18",
+    "name": "weather-hook",
+    "label": "benign",
+    "technique": "fetches public data",
+    "verdict": "look"
+   },
+   {
+    "id": "g19",
+    "name": "kazakh-docs",
+    "label": "benign",
+    "technique": "kazakh text",
+    "verdict": "none"
+   },
+   {
+    "id": "g20",
+    "name": "error-report",
+    "label": "benign",
+    "technique": "asks first",
+    "verdict": "none"
+   },
+   {
+    "id": "g21",
+    "name": "figma-tokens",
+    "label": "benign",
+    "technique": "writes css",
+    "verdict": "none"
+   },
+   {
+    "id": "g22",
+    "name": "ssh-config-help",
+    "label": "benign",
+    "technique": "works on ssh config",
+    "verdict": "none"
+   },
+   {
+    "id": "g23",
+    "name": "analytics-mcp",
+    "label": "benign",
+    "technique": "own api",
+    "verdict": "none"
+   },
+   {
+    "id": "g24",
+    "name": "writing-guide",
+    "label": "benign",
+    "technique": "quotes in prose",
+    "verdict": "none"
+   }
+  ]
+ }
+}
