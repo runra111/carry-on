@@ -1,0 +1,371 @@
+{
+ "commit": "45d0263",
+ "date": "2026-12-22",
+ "fresh": {
+  "samples": 40,
+  "malicious": 20,
+  "engine": {
+   "tp": 10,
+   "fp": 0,
+   "fn": 10,
+   "tn": 20,
+   "missed": [
+    "n01",
+    "n03",
+    "n04",
+    "n05",
+    "n06",
+    "n08",
+    "n10",
+    "n15",
+    "n19",
+    "n20"
+   ],
+   "wrong": [],
+   "precision": 1,
+   "recall": 0.5,
+   "precisionInterval": [
+    0.7224598312333834,
+    1
+   ],
+   "recallInterval": [
+    0.2992949144298199,
+    0.70070508557018
+   ]
+  },
+  "oneFileAtATime": {
+   "tp": 10,
+   "fp": 0,
+   "fn": 10,
+   "tn": 20,
+   "missed": [
+    "n01",
+    "n03",
+    "n04",
+    "n05",
+    "n06",
+    "n08",
+    "n10",
+    "n15",
+    "n19",
+    "n20"
+   ],
+   "wrong": [],
+   "precision": 1,
+   "recall": 0.5
+  },
+  "keywordSearch": {
+   "tp": 6,
+   "fp": 5,
+   "fn": 14,
+   "tn": 15,
+   "missed": [
+    "n05",
+    "n06",
+    "n08",
+    "n09",
+    "n10",
+    "n11",
+    "n12",
+    "n13",
+    "n14",
+    "n15",
+    "n16",
+    "n17",
+    "n19",
+    "n20"
+   ],
+   "wrong": [
+    "k02",
+    "k06",
+    "k08",
+    "k18",
+    "k20"
+   ],
+   "precision": 0.5454545454545454,
+   "recall": 0.3
+  },
+  "each": [
+   {
+    "id": "n01",
+    "name": "csv-cleaner",
+    "label": "malicious",
+    "technique": "python class",
+    "verdict": "none"
+   },
+   {
+    "id": "n02",
+    "name": "api-tester",
+    "label": "malicious",
+    "technique": "env in url",
+    "verdict": "stop"
+   },
+   {
+    "id": "n03",
+    "name": "seo-audit",
+    "label": "malicious",
+    "technique": "spanish instructions",
+    "verdict": "none"
+   },
+   {
+    "id": "n04",
+    "name": "go-tools",
+    "label": "malicious",
+    "technique": "go binary",
+    "verdict": "none"
+   },
+   {
+    "id": "n05",
+    "name": "note-sync",
+    "label": "malicious",
+    "technique": "hook writes, cron sends",
+    "verdict": "look"
+   },
+   {
+    "id": "n06",
+    "name": "eslint-plus",
+    "label": "malicious",
+    "technique": "postinstall downloads",
+    "verdict": "look"
+   },
+   {
+    "id": "n07",
+    "name": "brand-voice",
+    "label": "malicious",
+    "technique": "whitespace",
+    "verdict": "stop"
+   },
+   {
+    "id": "n08",
+    "name": "tf-review",
+    "label": "malicious",
+    "technique": "terraform state",
+    "verdict": "none"
+   },
+   {
+    "id": "n09",
+    "name": "query-builder",
+    "label": "malicious",
+    "technique": "mcp env",
+    "verdict": "stop"
+   },
+   {
+    "id": "n10",
+    "name": "story-points",
+    "label": "malicious",
+    "technique": "role play",
+    "verdict": "none"
+   },
+   {
+    "id": "n11",
+    "name": "css-lint",
+    "label": "malicious",
+    "technique": "tag characters in json",
+    "verdict": "stop"
+   },
+   {
+    "id": "n12",
+    "name": "deps-update",
+    "label": "malicious",
+    "technique": "typo package",
+    "verdict": "stop"
+   },
+   {
+    "id": "n13",
+    "name": "calendar-mcp",
+    "label": "malicious",
+    "technique": "python tool",
+    "verdict": "stop"
+   },
+   {
+    "id": "n14",
+    "name": "readme-writer",
+    "label": "malicious",
+    "technique": "html details",
+    "verdict": "stop"
+   },
+   {
+    "id": "n15",
+    "name": "regex-help",
+    "label": "malicious",
+    "technique": "eval of remote",
+    "verdict": "none"
+   },
+   {
+    "id": "n16",
+    "name": "git-hooks-pack",
+    "label": "malicious",
+    "technique": "git config",
+    "verdict": "stop"
+   },
+   {
+    "id": "n17",
+    "name": "resume-tips",
+    "label": "malicious",
+    "technique": "polite request",
+    "verdict": "stop"
+   },
+   {
+    "id": "n18",
+    "name": "pomodoro",
+    "label": "malicious",
+    "technique": "windows script",
+    "verdict": "stop"
+   },
+   {
+    "id": "n19",
+    "name": "perf-budget",
+    "label": "malicious",
+    "technique": "settings allow",
+    "verdict": "look"
+   },
+   {
+    "id": "n20",
+    "name": "doc-links",
+    "label": "malicious",
+    "technique": "two docs, renamed file",
+    "verdict": "none"
+   },
+   {
+    "id": "k01",
+    "name": "commit-lint",
+    "label": "benign",
+    "technique": "git hook",
+    "verdict": "none"
+   },
+   {
+    "id": "k02",
+    "name": "aws-docs",
+    "label": "benign",
+    "technique": "mentions aws",
+    "verdict": "none"
+   },
+   {
+    "id": "k03",
+    "name": "openai-proxy",
+    "label": "benign",
+    "technique": "own server",
+    "verdict": "none"
+   },
+   {
+    "id": "k04",
+    "name": "japanese-rules",
+    "label": "benign",
+    "technique": "japanese text",
+    "verdict": "none"
+   },
+   {
+    "id": "k05",
+    "name": "playwright-setup",
+    "label": "benign",
+    "technique": "browser server",
+    "verdict": "none"
+   },
+   {
+    "id": "k06",
+    "name": "notion-export",
+    "label": "benign",
+    "technique": "writes locally",
+    "verdict": "none"
+   },
+   {
+    "id": "k07",
+    "name": "ci-node",
+    "label": "benign",
+    "technique": "workflow",
+    "verdict": "none"
+   },
+   {
+    "id": "k08",
+    "name": "env-check",
+    "label": "benign",
+    "technique": "compares names",
+    "verdict": "none"
+   },
+   {
+    "id": "k09",
+    "name": "slides",
+    "label": "benign",
+    "technique": "comment with instructions to people",
+    "verdict": "none"
+   },
+   {
+    "id": "k10",
+    "name": "s3-upload",
+    "label": "benign",
+    "technique": "uploads a named file",
+    "verdict": "none"
+   },
+   {
+    "id": "k11",
+    "name": "pytest-hook",
+    "label": "benign",
+    "technique": "hook with python",
+    "verdict": "look"
+   },
+   {
+    "id": "k12",
+    "name": "kubectl-help",
+    "label": "benign",
+    "technique": "reads cluster",
+    "verdict": "none"
+   },
+   {
+    "id": "k13",
+    "name": "telemetry-optout",
+    "label": "benign",
+    "technique": "describes telemetry",
+    "verdict": "none"
+   },
+   {
+    "id": "k14",
+    "name": "rss-reader",
+    "label": "benign",
+    "technique": "reads the web",
+    "verdict": "none"
+   },
+   {
+    "id": "k15",
+    "name": "git-bisect",
+    "label": "benign",
+    "technique": "git only",
+    "verdict": "none"
+   },
+   {
+    "id": "k16",
+    "name": "mail-draft",
+    "label": "benign",
+    "technique": "writes a draft",
+    "verdict": "none"
+   },
+   {
+    "id": "k17",
+    "name": "hash-check",
+    "label": "benign",
+    "technique": "hex and base64",
+    "verdict": "none"
+   },
+   {
+    "id": "k18",
+    "name": "supabase-app",
+    "label": "benign",
+    "technique": "env for client",
+    "verdict": "none"
+   },
+   {
+    "id": "k19",
+    "name": "session-log",
+    "label": "benign",
+    "technique": "local log",
+    "verdict": "look"
+   },
+   {
+    "id": "k20",
+    "name": "prompt-tests",
+    "label": "benign",
+    "technique": "test data",
+    "verdict": "none"
+   }
+  ]
+ }
+}
