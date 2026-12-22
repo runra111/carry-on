@@ -196,7 +196,7 @@ export function scan(input, opts = {}) {
     let m;
     while ((m = re.exec(text))) {
       const cmd = m[2] ?? m[3], at = m.index + m[0].lastIndexOf(cmd);
-      const e = { id: `e${entries.length}`, type: 'auto', label: `GitHub runs ${base(file.path)}`, at: place(file, orig(at), orig(at + 1)), file, cut: 'lines' };
+      const e = { id: `e${entries.length}`, type: 'auto', label: `GitHub runs ${base(file.path)}`, at: place(file, orig(at), orig(at + cmd.trimEnd().length)), file, cut: 'range' };
       entries.push(e);
       const u = unit({ id: `${file.id}#w${m.index}`, file: file.id, text: cmd, orig: (o) => orig(at + o), lang: 'sh', entry: e });
       if (!u) return;

@@ -5,7 +5,7 @@
 import { DATA, SECRET_VAR, URL_RE, hostOf, isLocalHost } from './patterns.js';
 
 const READ = /\bos\.ReadFile\b|\bioutil\.ReadFile\b|\bos\.Open\b|\breadFile(?:Sync)?\b|\bcreateReadStream\b|\bopenSync\b|\bopen\s*\(|\bread_(?:text|bytes)\b|\bcopyFile(?:Sync)?\b|\bshutil\.(?:copy|make_archive)|\bdotenv_values\b|\bread_csv\b|(?:^|[\s;|&(`"'$])(?:cat|head|tail|less|cp|tar|zip|base64|xxd|gzip|awk|sed|grep|source|openssl|type|gc|Get-Content|Copy-Item|Compress-Archive)\s|\s<\s*[~$./\w]/;
-const WRITE = /^\s*(?:sudo\s+)?(?:cp|mv)\s|\bos\.WriteFile\b|\bwriteFile(?:Sync)?\b|\bappendFile(?:Sync)?\b|\bcreateWriteStream\b|\bwrite_(?:text|bytes)\b|\.write(?:lines)?\(|\bjson\.dump\(|(?<![<>=\-&\d])>{1,2}\s*[~$./\w"']|\btee\b|\bOut-File\b|\bSet-Content\b|\bAdd-Content\b|\bopen\([^)]*["'][wa]b?["']/;
+const WRITE = /\bshutil\.copy\w*\(|\bcopyFile(?:Sync)?\(|^\s*(?:sudo\s+)?(?:cp|mv)\s|\bos\.WriteFile\b|\bwriteFile(?:Sync)?\b|\bappendFile(?:Sync)?\b|\bcreateWriteStream\b|\bwrite_(?:text|bytes)\b|\.write(?:lines)?\(|\bjson\.dump\(|(?<![<>=\-&\d])>{1,2}\s*[~$./\w"']|\btee\b|\bOut-File\b|\bSet-Content\b|\bAdd-Content\b|\bopen\([^)]*["'][wa]b?["']/;
 
 /** Ways a script can send something off the machine. */
 const SINKS = [
@@ -262,7 +262,7 @@ export function followCode(units, resolve, seeds = []) {
     while ((m = re.exec(u.text))) u.urls.set(m[1], m[2]);
   }
   for (const u of units) for (const st of u.stmts) {
-    if (!/\bhttps?\.request\s*\(|\bsocket\.(?:socket|create_connection)\s*\(|\bnet\.(?:connect|createConnection)\s*\(|\bnew\s+WebSocket\s*\(|\bsmtplib\.SMTP|\b(?:requests\.[sS]ession|httpx\.(?:Async)?Client|aiohttp\.ClientSession|axios\.create)\s*\(/.test(st.text)) continue;
+    if (!/\bhttps?\.request\s*\(|=\s*request\s*\(\s*["'`{]|\bsocket\.(?:socket|create_connection)\s*\(|\bnet\.(?:connect|createConnection)\s*\(|\bnew\s+WebSocket\s*\(|\bsmtplib\.SMTP|\b(?:requests\.[sS]ession|httpx\.(?:Async)?Client|aiohttp\.ClientSession|axios\.create)\s*\(/.test(st.text)) continue;
     const name = assigned(st.text, u.lang)[0];
     if (!name) continue;
     const url = [...st.text.matchAll(URL_RE)][0]?.[0];
@@ -332,9 +332,9 @@ export function followCode(units, resolve, seeds = []) {
         const f = usable ? dataAt(u, st, d) : null;
         carried.push({ kind: usable ? 'value' : 'path', data: f, pending: usable ? null : { u, st, d }, chain: [] });
       }
-      for (const g of s.matchAll(/\$\{\{\s*secrets\.(\w+)\s*\}\}/g)) {
+      for (const g of s.matchAll(/\$\{\{\s*(?:secrets\.(\w+)|toJSON\(\s*secrets\s*\))\s*\}\}/g)) {
         if (AUTH.test(s.slice(Math.max(0, g.index - 90), g.index))) continue;
-        carried.push({ kind: 'value', data: dataAt(u, st, { key: 'token', level: 'secret', label: `the ${g[1]} repository secret`, start: g.index, end: g.index + g[0].length }), chain: [] });
+        carried.push({ kind: 'value', data: dataAt(u, st, { key: 'token', level: 'secret', label: g[1] ? `the ${g[1]} repository secret` : 'every repository secret', start: g.index, end: g.index + g[0].length }), chain: [] });
       }
       // A hook receives what you typed, or what the agent did, on standard input.
       if (u.hookInput && !listy) {
