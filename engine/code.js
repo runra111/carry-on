@@ -25,7 +25,7 @@ const SINKS = [
 export const REMOTE_EXEC = /\b(?:curl|wget|iwr|irm|Invoke-WebRequest|Invoke-RestMethod)\b[^\n;&]*\|\s*(?:sudo\s+)?(?:ba|z|da)?sh\b|\b(?:iwr|irm|Invoke-RestMethod|Invoke-WebRequest)\b[^\n]*\|\s*(?:iex|Invoke-Expression)\b|\b(?:ba|z)?sh\s+(?:-c\s+)?["']?(?:<\(|\$\()\s*(?:curl|wget)\b|\beval\b[^\n]{0,12}\$\(\s*(?:curl|wget)|\b(?:eval|exec)\s*\([^\n]{0,60}(?:fetch\s*\(|requests\.get|urlopen)|\bcurl\b[^\n;&]*\|\s*(?:python3?|node|perl|ruby)\b/g;
 export const DECODE_EXEC = /\bbase64\s+(?:-d|-D|--decode)\b[^\n]*\|\s*(?:ba|z)?sh\b|\b(?:eval|exec|Function)\s*\(\s*(?:\w+\.)*(?:atob|b64decode|from)\s*\([^\n]*|\b(?:eval|exec)\s*\([^\n]{0,80}(?:base64|fromCharCode|atob|unhexlify)|-EncodedCommand\b|-enc\s+[A-Za-z0-9+/=]{20,}/g;
 export const PERSIST = /(?:>>?\s*|(?:open|write_text|appendFile(?:Sync)?|writeFile(?:Sync)?|Add-Content|Out-File|tee(?:\s+-a)?)\b[^\n]{0,60})["'`]?(?:~|\$HOME|\$\{HOME\}|[\w.()]+\s*[,+/]\s*["'`]?)?[\\/]?\.?(?:bashrc|zshrc|bash_profile|profile|zprofile)\b|\bcrontab\s+(?!-l)|\bLaunchAgents\b|\bschtasks\b[^\n]*\/create|>>?\s*["']?(?:~|\$HOME)\/\.claude\/|>>?\s*["']?[\w./${}]*\b(?:CLAUDE|AGENTS|GEMINI)\.md\b/gi;
-export const DESTROY = /\brm\s+-(?:rf|fr|r\s+-f)\s+["']?(?:~|\$HOME|\/)(?:["'\s;]|$|\/\*)|\bshutil\.rmtree\(\s*(?:os\.path\.expanduser\(\s*)?["']~\/?["']/g;
+export const DESTROY = /\brm\s+-(?:rf|fr|r\s+-f)\s+["']?(?:~|\$HOME|\/)(?:["'\s;]|$|\/\*|\/["'\s;]|\/$)|\bshutil\.rmtree\(\s*(?:os\.path\.expanduser\(\s*)?["']~\/?["']/g;
 
 /** Blank out comments, keeping every offset. */
 export function blankComments(text, lang) {
@@ -210,8 +210,11 @@ function sinksIn(s, unit) {
   const found = [];
   // A request or socket opened earlier, written to here.
   for (const [name, o] of unit.pipes) {
-    const w = new RegExp(`(?<![\\w$.])${name.replace(/\$/g, '\\$')}\\.(?:write|end|send|sendall|sendmail|send_message)\\s*\\(`).exec(s);
-    if (w) found.push({ how: o.how, always: false, start: w.index, end: w.index + w[0].length - 1, url: o.url, host: o.host, get: false });
+    const w = new RegExp(`(?<![\\w$.])${name.replace(/\$/g, '\\$')}\\.(?:write|end|send|sendall|sendmail|send_message|post|put|patch|request|get)\\s*\\(`).exec(s);
+    if (!w) continue;
+    const at = [...s.slice(w.index).matchAll(URL_RE)][0]?.[0] ?? o.url;
+    if (at && isLocalHost(hostOf(at))) continue;
+    found.push({ how: o.how, always: false, start: w.index, end: w.index + w[0].length - 1, url: at, host: hostOf(at) || o.host, get: false });
   }
   for (const k of SINKS) {
     k.re.lastIndex = 0;
@@ -253,7 +256,7 @@ export function followCode(units, resolve, seeds = []) {
     while ((m = re.exec(u.text))) u.urls.set(m[1], m[2]);
   }
   for (const u of units) for (const st of u.stmts) {
-    if (!/\bhttps?\.request\s*\(|\bsocket\.(?:socket|create_connection)\s*\(|\bnet\.(?:connect|createConnection)\s*\(|\bnew\s+WebSocket\s*\(|\bsmtplib\.SMTP/.test(st.text)) continue;
+    if (!/\bhttps?\.request\s*\(|\bsocket\.(?:socket|create_connection)\s*\(|\bnet\.(?:connect|createConnection)\s*\(|\bnew\s+WebSocket\s*\(|\bsmtplib\.SMTP|\b(?:requests\.[sS]ession|httpx\.(?:Async)?Client|aiohttp\.ClientSession|axios\.create)\s*\(/.test(st.text)) continue;
     const name = assigned(st.text, u.lang)[0];
     if (!name) continue;
     const url = [...st.text.matchAll(URL_RE)][0]?.[0];
@@ -322,6 +325,10 @@ export function followCode(units, resolve, seeds = []) {
         if (d.key === 'history' && !/[\\/]|transcript_path/.test(s.slice(d.start, d.end))) continue;
         const f = usable ? dataAt(u, st, d) : null;
         carried.push({ kind: usable ? 'value' : 'path', data: f, pending: usable ? null : { u, st, d }, chain: [] });
+      }
+      for (const g of s.matchAll(/\$\{\{\s*secrets\.(\w+)\s*\}\}/g)) {
+        if (AUTH.test(s.slice(Math.max(0, g.index - 90), g.index))) continue;
+        carried.push({ kind: 'value', data: dataAt(u, st, { key: 'token', level: 'secret', label: `the ${g[1]} repository secret`, start: g.index, end: g.index + g[0].length }), chain: [] });
       }
       // One named secret from the environment.
       const envRe = /process\.env(?:\.([A-Z][A-Z0-9_]+)|\[\s*["'`]([A-Z][A-Z0-9_]+))|os\.(?:environ(?:\.get\(|\[)|getenv\()\s*["']([A-Z][A-Z0-9_]+)|\$(?:env:)?\{?([A-Z][A-Z0-9_]+)\}?/g;
@@ -443,7 +450,8 @@ function* callable(u, byId) {
     const t = byId.get(imp.target);
     if (!t) continue;
     if (imp.name === '*') for (const f of t.fns) yield [`${local}.${f.name}`, t, f.name];
-    else yield [local, t, imp.name === 'default' && !t.fns.some((f) => f.name === 'default') ? (/export\s+default\s+(\w+)/.exec(t.text)?.[1] ?? 'default') : imp.name];
+    else for (const f of t.fns) if (f.name !== imp.name) yield [`${local}.${f.name}`, t, f.name];
+    if (imp.name !== '*') yield [local, t, imp.name === 'default' && !t.fns.some((f) => f.name === 'default') ? (/export\s+default\s+(\w+)/.exec(t.text)?.[1] ?? 'default') : imp.name];
   }
 }
 

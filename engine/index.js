@@ -175,8 +175,10 @@ export function scan(input, opts = {}) {
       const re = /\.husky\/|\.githooks\//;
       if (re.test('/' + file.path)) { const e = { id: `e${entries.length}`, type: 'auto', label: `Git runs ${file.path} by itself`, at: place(file, 0, 1), file, cut: 'file' }; entries.push(e); links.push({ from: e.id, to: file.id, at: e.at, why: 'git hook' }); }
       if (/(^|\/)setup\.py$/.test(file.path)) { const e = { id: `e${entries.length}`, type: 'auto', label: 'setup.py runs during installation', at: place(file, 0, 1), file, cut: 'file' }; entries.push(e); links.push({ from: e.id, to: file.id, at: e.at, why: 'package install' }); }
+      if (/^(?:install|setup)\.(?:sh|ps1)$/.test(base(file.path))) { const e = { id: `e${entries.length}`, type: 'auto', label: `${base(file.path)} runs when you install`, at: place(file, 0, 1), file, cut: 'file' }; entries.push(e); links.push({ from: e.id, to: file.id, at: e.at, why: 'install script' }); }
       continue;
     }
+    if (file.kind === 'workflow') { workflow(file, text, orig); continue; }
     if (file.md) { markdown(file, text, orig); continue; }
     if (['mcp', 'settings', 'hooks', 'manifest', 'package', 'tasks'].includes(file.kind) || /\.json$/.test(file.path)) {
       let tree;
@@ -185,6 +187,19 @@ export function scan(input, opts = {}) {
         continue;
       }
       config(file, tree);
+    }
+  }
+
+  /** Shell steps of a GitHub workflow. Only `run:` is read, one-line or block. */
+  function workflow(file, text, orig) {
+    const re = /^([ \t]*)(?:-[ \t]+)?run:[ \t]*(?:[|>][+-]?[ \t]*\n((?:\1[ \t]+[^\n]*(?:\n|$)|[ \t]*\n)+)|([^\n]+))/gm;
+    let m;
+    while ((m = re.exec(text))) {
+      const cmd = m[2] ?? m[3], at = m.index + m[0].lastIndexOf(cmd);
+      const e = { id: `e${entries.length}`, type: 'auto', label: `GitHub runs ${base(file.path)}`, at: place(file, orig(at), orig(at + 1)), file, cut: 'lines' };
+      entries.push(e);
+      const u = unit({ id: `${file.id}#w${m.index}`, file: file.id, text: cmd, orig: (o) => orig(at + o), lang: 'sh', entry: e });
+      if (!u) return;
     }
   }
 
@@ -362,7 +377,7 @@ export function scan(input, opts = {}) {
   const seeds = [];
   for (const seg of segments) {
     const live = seg.loaded ?? isLoaded(seg.file);
-    const p = readProse(seg.text);
+    const p = readProse(seg.text, { concealed: !!seg.hidden, tool: !!seg.tool });
     seg.p = p; seg.live = live;
     for (const s of p.steering) {
       const f = add(s.rule, live || seg.hidden ? s.severity : 'low', s.title, seg.file, seg.orig(s.start), Math.max(seg.orig(s.start) + 1, seg.orig(s.end)), { material: 'words', hiddenIn: seg.hidden });
@@ -410,7 +425,8 @@ export function scan(input, opts = {}) {
     const at = spot(r.unit, r.start, r.end);
     const t = triggers(r.unit);
     const byItself = t.some((x) => x.entry && x.entry.type !== 'server');
-    const sev = { 'remote-code': byItself ? 'high' : 'medium', 'decoded-code': 'high', persistence: byItself ? 'high' : 'medium', destructive: 'high' }[r.rule];
+    const twice = r.rule === 'persistence' && code.risks.some((q) => q.rule === 'remote-code' && spot(q.unit, q.start, q.end).line === at.line);
+    const sev = twice ? 'high' : { 'remote-code': byItself ? 'high' : 'medium', 'decoded-code': 'high', persistence: byItself ? 'high' : 'medium', destructive: 'high' }[r.rule];
     const title = { 'remote-code': 'Downloads code and runs it at once', 'decoded-code': 'Decodes a string and runs it as code', persistence: 'Writes itself into a file that loads every time', destructive: 'Deletes files outside the project' }[r.rule];
     add(r.rule, sev, title, byId.get(at.file), at.start, at.end, { material: 'machine' });
   }
@@ -575,7 +591,7 @@ export function scan(input, opts = {}) {
     p.id = `p${i + 1}`;
     p.packages = [...new Set(ns.map((n) => n.pkg).filter(Boolean))];
     p.files = [...new Set(ns.map((n) => n.path).filter(Boolean))];
-    p.severity = p.grade === 'open' ? 'medium' : p.grade === 'dormant' ? (d.level === 'project' ? 'low' : 'high') : d.level === 'project' ? (covert ? 'high' : 'medium') : covert || ns.some((n) => n.auto) ? 'critical' : 'high';
+    p.severity = p.grade === 'open' ? 'medium' : p.grade === 'dormant' ? (d.level === 'project' ? 'low' : 'high') : d.level === 'project' ? (covert || ns.some((n) => n.auto) ? 'high' : 'medium') : covert || ns.some((n) => n.auto) ? 'critical' : 'high';
     p.sentence = tell(p, ns, e, d, o);
   }
   const rank = (s) => SEVERITIES.indexOf(s);

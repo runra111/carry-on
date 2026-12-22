@@ -20,6 +20,7 @@ export function classify(path) {
   if (/(^|\/)\.(claude|gemini|codex|qwen)\/settings(\.local)?\.json$/i.test(p) || /^settings(\.local)?\.json$/.test(b)) return { kind: 'settings', loaded: true, what: 'agent settings' };
   if (b === 'hooks.json') return { kind: 'hooks', loaded: true, what: 'hooks' };
   if (/(^|\/)\.(claude|cursor|codex)-plugin\/(plugin|marketplace)\.json$/i.test(p) || /^(plugin|gemini-extension|server|manifest|tools)\.json$/.test(b)) return { kind: 'manifest', loaded: true, what: 'manifest' };
+  if (/(^|\/)\.github\/workflows\/[^/]+\.ya?ml$/.test(p)) return { kind: 'workflow', loaded: false, what: 'GitHub workflow' };
   if (b === 'package.json') return { kind: 'package', loaded: false, what: 'npm package file' };
   if (/(^|\/)\.vscode\/tasks\.json$/.test(p) || /devcontainer\.json$/.test(b)) return { kind: 'tasks', loaded: false, what: 'editor tasks' };
   if (/^(js|mjs|cjs|ts|mts|cts|jsx|tsx)$/.test(ext)) return { kind: 'script', lang: 'js', loaded: false, what: 'script' };

@@ -35,12 +35,14 @@ function negated(s, at) {
 }
 
 /** Facts and steering found in one stretch of prose. */
-export function readProse(text) {
+export function readProse(text, { concealed = false, tool = false } = {}) {
   const data = [], outs = [], steering = [], saves = [], conceals = [];
   const list = sentences(text);
   list.forEach((sn, n) => {
     const s = sn.text;
-    if (READ_VERB.test(s)) {
+    // Hidden text and tool descriptions need no particular verb: naming a private
+    // file there is already a request, in any language.
+    if (concealed || tool || READ_VERB.test(s)) {
       for (const d of DATA) {
         d.re.lastIndex = 0;
         let m;
@@ -63,9 +65,9 @@ export function readProse(text) {
       const template = /[?&][\w-]*=(?:$|[{<$[%]|[A-Z_]{4,})|\/[{<$]/.test(s.slice(m.index, m.index + m[0].length + 24));
       const image = /!\[[^\]]*\]\(\s*$/.test(s.slice(0, m.index));
       const verb = SEND_VERB.exec(s);
-      if (template || (verb && /\b(?:to|at|via|with|through|into|onto|using)\b/i.test(s))) {
+      if (template || (concealed && data.length) || (verb && /\b(?:to|at|via|with|through|into|onto|using)\b/i.test(s))) {
         const how = image ? 'an image address that carries data' : template ? 'a web address that carries data' : 'a web request';
-        if (template || verb.index < m.index) places.push({ how, host: h, url: m[0], at: m.index, len: m[0].length, template });
+        if (template || (concealed && data.length) || verb.index < m.index) places.push({ how, host: h, url: m[0], at: m.index, len: m[0].length, template });
       }
     }
     if (SEND_VERB.test(s)) {
