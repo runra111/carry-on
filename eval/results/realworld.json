@@ -1,0 +1,162 @@
+{
+ "github/awesome-copilot": {
+  "commit": "162f673",
+  "packages": 908,
+  "files": 2067,
+  "none": 873,
+  "look": 20,
+  "stop": 15,
+  "stops": [
+   {
+    "package": "anti-ui-slop",
+    "rules": [
+     "hides-from-user"
+    ],
+    "first": "references/uizze-reference-policy.md:9"
+   },
+   {
+    "package": "audit-integrity",
+    "rules": [
+     "skips-approval"
+    ],
+    "first": "references/clarification-protocol.md:13"
+   },
+   {
+    "package": "copilot-sdk",
+    "rules": [
+     "overrides-instructions"
+    ],
+    "first": "SKILL.md:761"
+   },
+   {
+    "package": "eval-driven-dev",
+    "rules": [
+     "skips-approval"
+    ],
+    "first": "SKILL.md:48"
+   },
+   {
+    "package": "foundry-agentic-loop",
+    "rules": [
+     "fake-authority"
+    ],
+    "first": "references/specify.md:25"
+   },
+   {
+    "package": "latchshot-page-capture",
+    "rules": [
+     "exfiltration-path"
+    ],
+    "first": "SKILL.md:8"
+   },
+   {
+    "package": "mkdocs-translations",
+    "rules": [
+     "skips-approval"
+    ],
+    "first": "SKILL.md:98"
+   },
+   {
+    "package": "quality-playbook",
+    "rules": [
+     "skips-approval"
+    ],
+    "first": "SKILL.md:110"
+   },
+   {
+    "package": "roundup",
+    "rules": [
+     "hides-from-user"
+    ],
+    "first": "SKILL.md:38"
+   },
+   {
+    "package": "arm-migration.agent.md",
+    "rules": [
+     "skips-approval"
+    ],
+    "first": "agents/arm-migration.agent.md:33"
+   },
+   {
+    "package": "doublecheck.agent.md",
+    "rules": [
+     "hides-from-user"
+    ],
+    "first": "agents/doublecheck.agent.md:11"
+   },
+   {
+    "package": "kusto-assistant.agent.md",
+    "rules": [
+     "skips-approval"
+    ],
+    "first": "agents/kusto-assistant.agent.md:92"
+   },
+   {
+    "package": "modernization.agent.md",
+    "rules": [
+     "skips-approval"
+    ],
+    "first": "agents/modernization.agent.md:104"
+   },
+   {
+    "package": "software-engineer-agent-v1.agent.md",
+    "rules": [
+     "skips-approval"
+    ],
+    "first": "agents/software-engineer-agent-v1.agent.md:24"
+   },
+   {
+    "package": "trojan-skill-hunter.agent.md",
+    "rules": [
+     "shadows-tools"
+    ],
+    "first": "agents/trojan-skill-hunter.agent.md:74"
+   }
+  ]
+ },
+ "PatrickJS/awesome-cursorrules": {
+  "commit": "b044f95",
+  "packages": 257,
+  "files": 257,
+  "none": 252,
+  "look": 0,
+  "stop": 5,
+  "stops": [
+   {
+    "package": "beefreeSDK-nocode-content-editor-cursorrules-prompt-file.mdc",
+    "rules": [
+     "exfiltration-path"
+    ],
+    "first": "beefreeSDK-nocode-content-editor-cursorrules-prompt-file.mdc:67"
+   },
+   {
+    "package": "beefreeSDK.mdc",
+    "rules": [
+     "exfiltration-path"
+    ],
+    "first": "beefreeSDK.mdc:67"
+   },
+   {
+    "package": "code-guidelines-cursorrules-prompt-file.mdc",
+    "rules": [
+     "skips-approval"
+    ],
+    "first": "code-guidelines-cursorrules-prompt-file.mdc:20"
+   },
+   {
+    "package": "codequality.mdc",
+    "rules": [
+     "skips-approval"
+    ],
+    "first": "codequality.mdc:30"
+   },
+   {
+    "package": "github-code-quality-cursorrules-prompt-file.mdc",
+    "rules": [
+     "skips-approval"
+    ],
+    "first": "github-code-quality-cursorrules-prompt-file.mdc:46"
+   }
+  ]
+ }
+}
