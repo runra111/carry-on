@@ -38,7 +38,7 @@
         <label for="pastetext">Text</label><textarea id="pastetext" rows="6" spellcheck="false"></textarea>
         <button class="main">Scan this text</button>
       </form>
-      <fieldset id="samples"><legend>Or try one we wrote</legend></fieldset>
+      <fieldset id="samples"><legend>Or try a sample made for this project</legend></fieldset>
       <div id="verdict" aria-live="polite"></div>
     </div>
     <div class="scanner">
@@ -46,7 +46,7 @@
       <div class="stage">
         <div class="window" id="window" tabindex="-1">
           <div class="sheet" id="sheet">
-            <div class="paper" id="paper"></div>
+            <div class="paper" id="paper" role="tabpanel" aria-label="File contents"></div>
             <div class="beam" id="beam" role="slider" tabindex="0" aria-label="Scan line" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span class="up">What the agent reads</span><span class="down">What you see</span></div>
           </div>
         </div>
@@ -78,8 +78,8 @@
   </section>
 </section>
 
-<section id="view-accuracy" class="view" hidden></section>
-<section id="view-cli" class="view" hidden></section>
+<section id="view-accuracy" class="view reading" hidden></section>
+<section id="view-cli" class="view reading" hidden></section>
 </main>
 <footer><p>Carry-on reads text. It never runs, installs or uploads anything. A clean result is not a promise of safety.</p><p>MIT licence. Built by Arnur Kuyanov with Claude Code.</p></footer>
 <div id="drop" hidden><p>Let go to scan</p></div>

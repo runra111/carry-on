@@ -62,6 +62,7 @@ export class Doc {
     if (lines.length > MAX_ROWS) frag.append(el('p', 'cut', `The first ${MAX_ROWS} of ${lines.length} lines are shown. All of them were scanned.`));
     this.paper.append(frag);
     this.view.scrollTop = 0;
+    this.count = 0;
     this.set(0);
   }
   human(box, line, md, i) {
@@ -95,23 +96,28 @@ export class Doc {
     }
     plain(pos, line.length);
   }
-  top(i) { const r = this.rows[i]; return r ? r.offsetTop : this.paper.offsetHeight; }
+  /** Rows that exist only for the agent stay closed until the line reaches them. */
+  closed(r) { return (r.classList.contains('hidden') || r.classList.contains('gone')) && !r.classList.contains('seen'); }
+  top(i) { while (this.rows[i] && this.closed(this.rows[i])) i++; const r = this.rows[i]; return r ? r.offsetTop : this.bottom(); }
+  bottom() { const r = this.rows.findLast((x) => !this.closed(x)); return r ? r.offsetTop + r.offsetHeight : 0; }
   rowAt(y) {
-    let lo = 0, hi = this.rows.length;
-    while (lo < hi) { const m = (lo + hi) >> 1; if (this.top(m) + this.rows[m].offsetHeight <= y) lo = m + 1; else hi = m; }
-    const h = this.rows[lo]?.offsetHeight || 1;
-    return Math.max(0, lo + Math.min(1, Math.max(0, (y - this.top(lo)) / h)));
+    for (let i = 0; i < this.rows.length; i++) {
+      const r = this.rows[i];
+      if (this.closed(r)) { if (y > this.top(i) + 1) return i + 0.02; continue; }
+      if (y < r.offsetTop + r.offsetHeight) return i + Math.max(0, (y - r.offsetTop) / r.offsetHeight);
+    }
+    return this.rows.length;
   }
   set(p) {
     const n = this.rows.length;
     p = Math.max(0, Math.min(n, p));
-    const a = Math.floor(this.at), b = Math.floor(p);
-    for (let i = Math.min(a, b); i < Math.max(a, b); i++) this.rows[i]?.classList.toggle('seen', i < b);
-    this.at = p;
-    this.y = b >= n ? this.paper.offsetHeight : this.top(b) + (p - b) * (this.rows[b]?.offsetHeight ?? 0);
+    const b = Math.floor(p), open = b < n && p > b && /hidden|gone/.test(this.rows[b].className) ? b + 1 : b, was = this.count ?? 0;
+    for (let i = Math.min(was, open); i < Math.max(was, open); i++) this.rows[i]?.classList.toggle('seen', i < open);
+    this.at = p; this.count = open;
+    this.y = b >= n ? this.bottom() : this.top(b) + (p - b) * this.rows[b].offsetHeight;
     this.beam.style.transform = `translateY(${this.y}px)`;
-    this.beam.classList.toggle('low', this.y > this.paper.offsetHeight - 40);
-    this.beam.classList.toggle('high', this.y < 30);
+    this.beam.classList.toggle('low', this.y > this.sheet.offsetHeight - 40);
+    this.beam.classList.toggle('high', this.y < 34);
     const pct = n ? Math.round((p / n) * 100) : 0;
     this.beam.setAttribute('aria-valuenow', pct);
     this.beam.setAttribute('aria-valuetext', b >= n ? 'Whole file scanned' : `Line ${this.rows[b]?.dataset.line ?? 1} of ${this.rows.at(-1)?.dataset.line ?? 1}`);

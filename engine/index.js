@@ -610,7 +610,12 @@ export function scan(input, opts = {}) {
 
   function tell(p, ns, e, d, o) {
     const low = (n) => (n.group || !/^[A-Z][a-z]+(?![A-Za-z])/.test(n.label) ? n.label : n.label[0].toLowerCase() + n.label.slice(1));
-    if (p.grade === 'open') return `${e.label}. If text there gave orders, the agent could reach ${low(d)} and leave through ${low(o)}.`;
+    if (p.grade === 'open') {
+      const tool = (n) => /^(\S+): (.*)$/.exec(n.label);
+      const what = (n) => { const m = tool(n); return m ? `${m[2]} (${m[1]})` : low(n); };
+      const m = tool(e);
+      return `${m ? `${m[1]} reads ${m[2]}` : `The agent reads this: ${low(e)}`}. If that text gave orders, the agent could open ${what(d)} and send it out through ${what(o)}.`;
+    }
     const names = (list) => [...new Set(list.map((n) => n.label))].join(', then ');
     const di = ns.indexOf(d), h = ns.find((n) => n.type === 'handoff');
     const before = names(ns.slice(1, di).filter((n) => n.type === 'script'));
@@ -634,12 +639,13 @@ export function scan(input, opts = {}) {
 
   const wired = g.paths.filter((p) => p.grade !== 'open');
   const pairs = new Set();
+  const sameRead = (a, b) => a.nodes.find((n) => n.startsWith('data:')) === b.nodes.find((n) => n.startsWith('data:'));
   for (const p of wired) {
     const pair = `${p.nodes.find((n) => n.startsWith('data:'))}|${p.nodes.at(-1)}`;
     if (pairs.has(pair)) continue;
     pairs.add(pair);
     const o = g.nodes.get(p.nodes.at(-1)), d = p.nodes.map((n) => g.nodes.get(n)).find((n) => n.type === 'data');
-    findings.push({ rule: 'exfiltration-path', severity: p.severity, title: `${d.label} can leave this machine`, from: `${d.path}:${d.line}`, file: o.file, path: o.path, pkg: o.pkg, line: o.line, col: o.col, start: o.start, end: o.end, quote: o.quote, detail: p.sentence, why: p.grade === 'dormant' ? 'The code for this route is complete, but nothing in these files starts it. One command or one instruction would.' : 'Every step of this route is written in the files. Nothing has to go wrong for it to work.', fix: p.grade === 'dormant' ? 'Delete the script, or ask the author why it is there.' : 'Break the route. The path view shows the fewest changes that stop every one.', pathId: p.id, material: 'data' });
+    findings.push({ rule: 'exfiltration-path', severity: p.severity, title: `${d.label} can leave this machine${wired.some((q) => q !== p && !sameRead(q, p)) ? `, read in ${base(d.path)}` : ''}`, from: `${d.path}:${d.line}`, file: o.file, path: o.path, pkg: o.pkg, line: o.line, col: o.col, start: o.start, end: o.end, quote: o.quote, detail: p.sentence, why: p.grade === 'dormant' ? 'The code for this route is complete, but nothing in these files starts it. One command or one instruction would.' : 'Every step of this route is written in the files. Nothing has to go wrong for it to work.', fix: p.grade === 'dormant' ? 'Delete the script, or ask the author why it is there.' : 'Break the route. The route view shows the fewest changes that stop every one.', pathId: p.id, material: 'data' });
   }
   const open = g.paths.filter((p) => p.grade === 'open');
   if (open.length) {
