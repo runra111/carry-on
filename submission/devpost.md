@@ -6,7 +6,7 @@
 
 **Track:** AI, Agentic Systems, Cybersecurity, and Dev Tools
 
-**Links:** repository https://github.com/runra111/carry-on, live page https://runra111.github.io/carry-on/
+**Links:** repository https://github.com/runra111/carry-on, live page https://runra111.github.io/carry-on/, video https://youtu.be/1GBdOLgmx9c
 
 ---
 
