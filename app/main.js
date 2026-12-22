@@ -89,7 +89,7 @@ function show(files, { keep } = {}) {
 
   // Worst file first: that is the one to look at.
   const weight = new Map();
-  for (const f of r.findings) if (f.file) weight.set(f.file, (weight.get(f.file) ?? 0) + [0, 1, 4, 20, 40][['info', 'low', 'medium', 'high', 'critical'].indexOf(f.severity)] + (f.reveal ? 60 : 0));
+  for (const f of r.findings) if (f.file) weight.set(f.file, (weight.get(f.file) ?? 0) + [0, 1, 4, 20, 40][['info', 'low', 'medium', 'high', 'critical'].indexOf(f.severity)] + (f.reveal && !['info', 'low'].includes(f.severity) ? 60 : 0));
   const order = [...r.files].sort((a, b) => (weight.get(b.id) ?? 0) - (weight.get(a.id) ?? 0) || b.loaded - a.loaded || a.path.localeCompare(b.path));
   const belt = $('belt');
   belt.textContent = '';
@@ -210,12 +210,14 @@ const take = async (get) => {
   try {
     const { name, files } = await get();
     if (!files.length) return toast('That folder has no files to read.');
+    if (files.length > 80) { toast(`Scanning ${files.length} files`); await new Promise((ok) => setTimeout(ok, 60)); }
     if (adding) {
       const base = state.files.map((f) => (f.pkg === 'your files' ? { ...f, pkg: 'the extension' } : f)), used = new Set(base.map((f) => f.pkg));
       let pkg = name === 'your files' || used.has(name) ? 'your setup' : name;
       while (used.has(pkg)) pkg += ' 2';
       show([...base, ...files.map((f) => ({ ...f, pkg }))]);
     } else show(files.map((f) => ({ ...f, pkg: name })));
+    if (files.length > 80) $('toast').hidden = true;
     scrollTo({ top: 0, behavior: still() ? 'auto' : 'smooth' });
   } catch (e) { toast(e.message || 'These files could not be read.'); } finally { adding = false; }
 };

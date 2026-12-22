@@ -5,13 +5,14 @@
 @font-face{font-family:Barlow;font-weight:400;src:url(fonts/barlow-latin-400-normal.woff2) format("woff2");font-display:swap}
 @font-face{font-family:Barlow;font-weight:500;src:url(fonts/barlow-latin-500-normal.woff2) format("woff2");font-display:swap}
 @font-face{font-family:Barlow;font-weight:600;src:url(fonts/barlow-latin-600-normal.woff2) format("woff2");font-display:swap}
-@font-face{font-family:B612;font-weight:400;src:url(fonts/b612-mono-latin-400-normal.woff2) format("woff2");font-display:swap}
-@font-face{font-family:B612;font-weight:700;src:url(fonts/b612-mono-latin-700-normal.woff2) format("woff2");font-display:swap}
+@font-face{font-family:"Overpass Mono";font-weight:400;src:url(fonts/overpass-mono-latin-400-normal.woff2) format("woff2");font-display:swap}
+@font-face{font-family:"Overpass Mono";font-weight:700;src:url(fonts/overpass-mono-latin-700-normal.woff2) format("woff2");font-display:swap}
 :root{--ink:#0f2320;--soft:#48605b;--house:#dfe8e5;--film:#f6faf9;--line:#a9bbb6;
   --words:#a34700;--data:#12692a;--machine:#1f3c9e;--words-f:#ffd9ae;--data-f:#bfe8c9;--machine-f:#c6d5ff;
-  --pad:clamp(18px,3.2vw,52px);--mono:B612,Consolas,"DejaVu Sans Mono",monospace}
-*{box-sizing:border-box;margin:0}
-html{background:var(--house);color:var(--ink);font:400 18px/1.45 Barlow,"Segoe UI",Arial,sans-serif;-webkit-text-size-adjust:100%;font-variant-ligatures:none}
+  --pad:clamp(18px,3.2vw,52px);--mono:"Overpass Mono",Consolas,"DejaVu Sans Mono",monospace}
+/* Ligatures would hide which characters are really in a file. */
+*{box-sizing:border-box;margin:0;font-variant-ligatures:none!important}
+html{background:var(--house);color:var(--ink);font:400 18px/1.45 Barlow,"Segoe UI",Arial,sans-serif;-webkit-text-size-adjust:100%}
 body{min-height:100vh;display:flex;flex-direction:column;overflow-x:hidden}
 main{flex:1;outline:0}
 [hidden]{display:none!important}
@@ -60,6 +61,7 @@ nav a[aria-current]{border-bottom-color:var(--ink);font-weight:500}
 .scanner{display:flex;flex-direction:column;min-width:0;min-height:0;border-left:1.5px solid var(--ink);background:#c9d6d2}
 .belt{display:flex;overflow-x:auto;scrollbar-width:thin;background:var(--ink);color:#fff;flex:none}
 .tab{border:0;border-radius:0;border-right:1px solid #3c544f;padding:9px 16px;white-space:nowrap;display:flex;gap:9px;align-items:center;color:#dfe8e5;font-size:16px}
+.tab span{max-width:220px;overflow:hidden;text-overflow:ellipsis}
 .tab:hover{background:#23443e}
 .tab[aria-selected=true]{background:var(--film);color:var(--ink);font-weight:500}
 .tab:focus-visible{outline-color:#ffb05c;outline-offset:-4px}
@@ -74,7 +76,7 @@ nav a[aria-current]{border-bottom-color:var(--ink);font-weight:500}
 .paper{padding:26px 0 90px;font-size:17px;line-height:25px;background:#fff}
 .paper.code{font:400 14px/23px var(--mono)}
 .row{display:grid;grid-template-columns:56px minmax(0,1fr);min-height:1lh;padding-right:min(24%,190px)}
-.ln{font:400 12px/25px var(--mono);text-align:right;padding-right:16px;color:#6a7f7a;user-select:none}
+.ln{font:400 12px/25px var(--mono);text-align:right;padding-right:16px;color:#586c67;user-select:none}
 .code .ln{line-height:23px}
 .plain,.ray{white-space:pre-wrap;overflow-wrap:anywhere;grid-column:2}
 .ray{display:none;font:400 14px/25px var(--mono);color:#5b6f6a}
@@ -85,7 +87,9 @@ nav a[aria-current]{border-bottom-color:var(--ink);font-weight:500}
 .md code{font:400 14px var(--mono);background:#eef3f1;padding:1px 5px}
 .rule{border-top:1px solid var(--line);height:1px;margin-top:12px}
 .row.hidden:not(.seen),.row.gone:not(.seen){display:none}
-.row.hidden.seen,.row.gone.seen{background:var(--words-f);padding-top:7px;padding-bottom:7px}
+.row.hidden.seen,.row.gone.seen{background:var(--words-f)}
+.row.hidden.seen{padding-top:7px;padding-bottom:7px}
+.row:not(.gone)+.row.gone{padding-top:7px}.row.gone:has(+.row:not(.gone)){padding-bottom:7px}
 .row.hidden .ray,.row.gone.seen .ray{color:#6b2e00;font-weight:700}
 .row.hidden em{font-style:normal}
 .row.gone mark{background:none;color:inherit;padding:0}
@@ -189,3 +193,4 @@ footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 40px;pa
   .beam span{font-size:14px}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+.beam:focus-visible{outline-width:2px;outline-offset:1px}

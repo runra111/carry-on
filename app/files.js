@@ -37,11 +37,18 @@ export async function fromDrop(dt) {
   return tidy(out);
 }
 
-/** Drop a shared top folder and use its name for the package. */
+/** Drop shared top folders and use the first one's name for the package. */
 function tidy(files) {
-  const top = files[0]?.path.split('/')[0];
-  const same = files.length && files.every((f) => f.path.startsWith(top + '/'));
-  return { name: same ? top : files.length === 1 ? files[0].path : 'your files', files: same ? files.map((f) => ({ ...f, path: f.path.slice(top.length + 1) })) : files };
+  let name = files.length === 1 ? files[0].path.split('/').pop() : 'your files', first = true;
+  for (;;) {
+    const top = files[0]?.path.split('/')[0];
+    // A lone .claude or .cursor folder carries meaning, so it stays in the path.
+    if (!files.length || top.startsWith('.') || !files.every((f) => f.path.startsWith(top + '/'))) break;
+    if (first) name = top;
+    first = false;
+    files = files.map((f) => ({ ...f, path: f.path.slice(top.length + 1) }));
+  }
+  return { name, files };
 }
 
 /** A minimal zip reader: central directory, stored and deflated entries. */

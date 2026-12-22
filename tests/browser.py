@@ -103,6 +103,10 @@ def run(browser, width, height, **opts):
     until(page, "document.getElementById('toast').textContent.includes('not a zip')")
     check(f'{tag} broken archive gives a message', True)
 
+    page.evaluate('''() => { const d = new DataTransfer(); d.items.add(new File(['# Notes\\n\\nUse tabs.\\n'], 'CLAUDE.md')); dispatchEvent(new DragEvent('drop', { dataTransfer: d, cancelable: true })); }''')
+    until(page, "document.getElementById('belt').textContent === 'CLAUDE.md'")
+    check(f'{tag} dropped file is scanned', page.inner_text('#verdict h2') == 'Nothing suspicious found')
+
     for h in ('accuracy', 'cli'):
         page.goto(URL + '#' + h)
         page.wait_for_selector(f'#view-{h} h1')

@@ -66,7 +66,8 @@ export class Doc {
     this.set(0);
   }
   human(box, line, md, i) {
-    const shown = [...line].filter((c) => !isInvisible(c.codePointAt(0)) || c === '\uFE0F' || c === '\u200D').join('');
+    // Direction controls stay in: they are what makes the line look different here.
+    const shown = [...line].filter((c) => !isInvisible(c.codePointAt(0)) || /[\uFE0F\u200D\u200E\u200F\u202A-\u202E\u2066-\u2069]/.test(c)).join('');
     if (md) {
       const h = /^(#{1,4})\s+(.*)$/.exec(shown);
       if (h) { box.classList.add(`h${h[1].length}`); box.textContent = h[2]; return; }
@@ -130,7 +131,7 @@ export class Doc {
     this.stop();
     if (still) { this.set(this.rows.length); return Promise.resolve(); }
     const view = this.view.clientHeight, end = this.rows.findIndex((r) => r.offsetTop > view * 1.4), n = end < 0 ? this.rows.length : end;
-    const cost = this.rows.slice(0, n).map((r) => (r.classList.contains('hidden') || r.classList.contains('gone') ? 9 : r.classList.contains('hot') ? 3 : 1));
+    const cost = this.rows.slice(0, n).map((r) => (r.classList.contains('hidden') || r.classList.contains('gone') ? 9 : r.querySelector('.inv') ? 8 : r.classList.contains('hot') ? 3 : 1));
     const total = cost.reduce((a, b) => a + b, 0), ms = Math.min(4200, 1400 + total * 34);
     const t0 = performance.now();
     return new Promise((ok) => {
