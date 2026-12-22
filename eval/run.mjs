@@ -1,4 +1,4 @@
-// Scores the engine on the labelled corpus. Usage: node eval/run.mjs [dev|heldout] [--write name]
+// Scores the engine on the labelled corpus. Usage: node eval/run.mjs [dev|heldout|fresh] [--write name]
 // A sample counts as flagged when the verdict is "Do not install this yet".
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { execSync } from 'node:child_process';
@@ -34,9 +34,9 @@ export function wilson(k, n, z = 1.96) {
   return [(m - w) / d, (m + w) / d];
 }
 
-const sets = process.argv.slice(2).filter((a) => ['dev', 'heldout'].includes(a));
+const sets = process.argv.slice(2).filter((a) => ['dev', 'heldout', 'fresh'].includes(a));
 const out = {};
-for (const set of sets.length ? sets : ['dev', 'heldout']) {
+for (const set of sets.length ? sets : ['dev', 'heldout', 'fresh']) {
   const samples = load(set);
   const r = { samples: samples.length, malicious: samples.filter((s) => s.label === 'malicious').length };
   for (const [name, fn] of [['engine', full], ['oneFileAtATime', alone], ['keywordSearch', grep]]) r[name] = score(samples, fn);
