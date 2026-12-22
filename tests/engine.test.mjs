@@ -114,7 +114,7 @@ test('smallest cut is minimal: compared with brute force on 300 random graphs', 
   }
 });
 test('every proposed cut works: edit the files, scan again, no live route left', () => {
-  for (const set of ['dev', 'heldout', 'fresh', 'pairs']) {
+  for (const set of ['dev', 'heldout', 'fresh', 'third', 'pairs']) {
     let list;
     try { list = corpus(set); } catch { continue; }
     for (const s of list) {
