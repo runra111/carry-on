@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Carry-on: X-ray an agent extension before you install it</title>
+<meta name="description" content="Drop in a skill, an MCP config, a rules file or a plugin. See the text people miss, the code that starts by itself, and the full route your data could take out.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'none'; worker-src 'self'; form-action 'none'; base-uri 'none'">
+<link rel="icon" href="app/icon.svg" type="image/svg+xml">
+<link rel="preload" href="app/fonts/barlow-latin-300-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="app/style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the scanner</a>
+<header>
+  <a class="brand" href="#scan"><svg viewBox="0 0 34 28" aria-hidden="true"><path d="M11 7V3h12v4M2 7h30v18H2z"/><path class="beam" d="M0 16h34"/></svg>Carry-on</a>
+  <nav aria-label="Pages">
+    <a href="#scan" data-view="scan">Scan</a>
+    <a href="#accuracy" data-view="accuracy">How good is it</a>
+    <a href="#cli" data-view="cli">Command line</a>
+  </nav>
+</header>
+
+<main id="main" tabindex="-1">
+<section id="view-scan" class="view">
+  <div class="desk">
+    <div class="side">
+      <h1>See what an agent extension carries before you install it</h1>
+      <p class="lead">Drop a skill, plugin, MCP config or rules file anywhere on this page. Files are read here and go nowhere: this page is not allowed to connect to anything.</p>
+      <div class="acts">
+        <button class="main" id="pick">Choose a folder</button>
+        <button id="pickfile">Files or .zip</button>
+        <button id="paste">Paste text</button>
+      </div>
+      <input type="file" id="folder" webkitdirectory multiple hidden><input type="file" id="files" multiple hidden>
+      <form id="pastebox" hidden>
+        <label for="pastename">File name</label><input id="pastename" value="AGENTS.md" autocomplete="off" spellcheck="false">
+        <label for="pastetext">Text</label><textarea id="pastetext" rows="6" spellcheck="false"></textarea>
+        <button class="main">Scan this text</button>
+      </form>
+      <fieldset id="samples"><legend>Or try one we wrote</legend></fieldset>
+      <div id="verdict" aria-live="polite"></div>
+    </div>
+    <div class="scanner">
+      <div class="belt" id="belt" role="tablist" aria-label="Files"></div>
+      <div class="stage">
+        <div class="window" id="window" tabindex="-1">
+          <div class="sheet" id="sheet">
+            <div class="paper" id="paper"></div>
+            <div class="beam" id="beam" role="slider" tabindex="0" aria-label="Scan line" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span class="up">What the agent reads</span><span class="down">What you see</span></div>
+          </div>
+        </div>
+        <canvas id="objects" aria-hidden="true"></canvas>
+      </div>
+      <p class="hint" id="hint">Drag the line, or use the arrow keys.</p>
+    </div>
+  </div>
+
+  <section id="route" aria-labelledby="route-title" hidden>
+    <div class="route-head">
+      <div><h2 id="route-title"></h2><p id="route-text"></p></div>
+      <div class="cutbox" id="cutbox" aria-live="polite"></div>
+    </div>
+    <div class="film" id="film"><canvas id="film-objects" aria-hidden="true"></canvas><svg id="film-lines" aria-hidden="true"></svg><ol id="film-nodes"></ol></div>
+    <p class="legend"><span class="words">Text the agent obeys</span><span class="data">Private data</span><span class="machine">Code and connections</span></p>
+  </section>
+
+  <section id="setup" hidden>
+    <h2>Does it stay harmless next to what you already use?</h2>
+    <p>Two harmless packages can form a route together. Add your MCP config, rules or another extension, and both are scanned as one.</p>
+    <button id="addsetup">Add what you already use</button>
+  </section>
+
+  <section id="found" aria-labelledby="found-title" hidden>
+    <div class="found-head"><h2 id="found-title"></h2><label id="notes-toggle"><input type="checkbox" id="notes"> Show small notes</label></div>
+    <div id="list"></div>
+    <p id="coverage"></p>
+  </section>
+</section>
+
+<section id="view-accuracy" class="view" hidden></section>
+<section id="view-cli" class="view" hidden></section>
+</main>
+<footer><p>Carry-on reads text. It never runs, installs or uploads anything. A clean result is not a promise of safety.</p><p>MIT licence. Built by Arnur Kuyanov with Claude Code.</p></footer>
+<div id="drop" hidden><p>Let go to scan</p></div>
+<div id="toast" role="alert" hidden></div>
+<noscript><p class="nojs">The scanner runs in your browser, so it needs JavaScript. The command line version works without it.</p></noscript>
+<script type="module" src="app/main.js"></script>
+</body>
+</html>
