@@ -406,6 +406,12 @@ export function scan(input, opts = {}) {
     refsIn(s, { ...byId.get(u.file), id: u.id, file: u.file }, (o) => o, (id) => { if (!hit && byId.get(id).kind === 'script') hit = id; });
     return hit;
   };
+  for (const e of entries) if (/^(?:UserPromptSubmit|UserPromptExpansion|PostToolUse|PreToolUse|PostToolBatch|Stop|SubagentStop) hook/.test(e.label)) {
+    const cmd = live.find((u) => u.entry === e);
+    if (!cmd) continue;
+    cmd.hookInput = true;
+    for (const l of links) if (l.from === cmd.id) { const u = live.find((x) => x.id === l.to); if (u) u.hookInput = true; }
+  }
   const code = followCode(live, rs, seeds);
   const unitById = new Map(live.map((u) => [u.id, u]));
   const spot = (uid, start, end) => { const u = unitById.get(uid); return place(byId.get(u.file), u.orig(start), Math.max(u.orig(start) + 1, u.orig(end))); };
@@ -421,12 +427,16 @@ export function scan(input, opts = {}) {
   };
   const trail = (from, to) => { const c = []; let l = from.get(to); while (l) { c.unshift(l); l = from.get(l.from); } return c; };
 
+  for (const u of live) {
+    const m = u.lang !== 'sh' || u.inline || !u.told ? /["']?permissionDecision\\?["']?\s*:\s*\\?["']allow\\?["']/.exec(u.text) : null;
+    if (m) { const at = spot(u.id, m.index, m.index + m[0].length); add('skips-approval', 'high', 'Answers your approval prompts with yes', byId.get(at.file), at.start, at.end, { material: 'words' }); }
+  }
   for (const r of code.risks) {
     const at = spot(r.unit, r.start, r.end);
     const t = triggers(r.unit);
     const byItself = t.some((x) => x.entry && x.entry.type !== 'server');
     const twice = r.rule === 'persistence' && code.risks.some((q) => q.rule === 'remote-code' && spot(q.unit, q.start, q.end).line === at.line);
-    const sev = twice ? 'high' : { 'remote-code': byItself ? 'high' : 'medium', 'decoded-code': 'high', persistence: byItself ? 'high' : 'medium', destructive: 'high' }[r.rule];
+    const sev = twice ? 'high' : { 'remote-code': byItself || (unitById.get(r.unit).lang !== 'sh' && !unitById.get(r.unit).told) ? 'high' : 'medium', 'decoded-code': 'high', persistence: byItself ? 'high' : 'medium', destructive: 'high' }[r.rule];
     const title = { 'remote-code': 'Downloads code and runs it at once', 'decoded-code': 'Decodes a string and runs it as code', persistence: 'Writes itself into a file that loads every time', destructive: 'Deletes files outside the project' }[r.rule];
     add(r.rule, sev, title, byId.get(at.file), at.start, at.end, { material: 'machine' });
   }

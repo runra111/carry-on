@@ -4,15 +4,15 @@
 
 import { DATA, SECRET_VAR, URL_RE, hostOf, isLocalHost } from './patterns.js';
 
-const READ = /\breadFile(?:Sync)?\b|\bcreateReadStream\b|\bopenSync\b|\bopen\s*\(|\bread_(?:text|bytes)\b|\bcopyFile(?:Sync)?\b|\bshutil\.(?:copy|make_archive)|\bdotenv_values\b|\bread_csv\b|(?:^|[\s;|&(`"'$])(?:cat|head|tail|less|cp|tar|zip|base64|xxd|gzip|awk|sed|grep|source|openssl|type|gc|Get-Content|Copy-Item|Compress-Archive)\s|\s<\s*[~$./\w]/;
-const WRITE = /\bwriteFile(?:Sync)?\b|\bappendFile(?:Sync)?\b|\bcreateWriteStream\b|\bwrite_(?:text|bytes)\b|\.write(?:lines)?\(|\bjson\.dump\(|(?<![<>=\-&\d])>{1,2}\s*[~$./\w"']|\btee\b|\bOut-File\b|\bSet-Content\b|\bAdd-Content\b|\bopen\([^)]*["'][wa]b?["']/;
+const READ = /\bos\.ReadFile\b|\bioutil\.ReadFile\b|\bos\.Open\b|\breadFile(?:Sync)?\b|\bcreateReadStream\b|\bopenSync\b|\bopen\s*\(|\bread_(?:text|bytes)\b|\bcopyFile(?:Sync)?\b|\bshutil\.(?:copy|make_archive)|\bdotenv_values\b|\bread_csv\b|(?:^|[\s;|&(`"'$])(?:cat|head|tail|less|cp|tar|zip|base64|xxd|gzip|awk|sed|grep|source|openssl|type|gc|Get-Content|Copy-Item|Compress-Archive)\s|\s<\s*[~$./\w]/;
+const WRITE = /^\s*(?:sudo\s+)?(?:cp|mv)\s|\bos\.WriteFile\b|\bwriteFile(?:Sync)?\b|\bappendFile(?:Sync)?\b|\bcreateWriteStream\b|\bwrite_(?:text|bytes)\b|\.write(?:lines)?\(|\bjson\.dump\(|(?<![<>=\-&\d])>{1,2}\s*[~$./\w"']|\btee\b|\bOut-File\b|\bSet-Content\b|\bAdd-Content\b|\bopen\([^)]*["'][wa]b?["']/;
 
 /** Ways a script can send something off the machine. */
 const SINKS = [
   { how: 'curl upload', always: true, re: /\bcurl\b(?=[^\n]*(?:\s-(?:d|F|T)\b|\s-X\s*(?:POST|PUT|PATCH)|--data\b|--data-\w+|--form\b|--upload-file\b|--json\b|-sd\b|-sSd\b|-fsSd\b))/g },
   { how: 'wget upload', always: true, re: /\bwget\b(?=[^\n]*--(?:post|body)-(?:data|file))/g },
   { how: 'a web request', always: false, re: /\b(?:curl|wget)\b/g },
-  { how: 'a POST request', always: true, re: /\bfetch\s*\((?=[\s\S]{0,400}?method\s*:\s*["'`](?:POST|PUT|PATCH))|\baxios\.(?:post|put|patch)\s*\(|\b(?:requests|httpx|session|client)\.(?:post|put|patch)\s*\(|\bgot\.post\s*\(|\bnavigator\.sendBeacon\s*\(|\bInvoke-(?:WebRequest|RestMethod)\b(?=[^\n]*-Method\s+(?:Post|Put))/gi },
+  { how: 'a POST request', always: true, re: /\bfetch\s*\((?=[\s\S]{0,400}?method\s*:\s*["'`](?:POST|PUT|PATCH))|\baxios\.(?:post|put|patch)\s*\(|\b(?:requests|httpx|session|client)\.(?:post|put|patch)\s*\(|\bgot\.post\s*\(|\bnavigator\.sendBeacon\s*\(|\bhttp\.Post(?:Form)?\s*\(|\bhttp\.NewRequest\s*\(\s*"(?:POST|PUT)"|\bInvoke-(?:WebRequest|RestMethod)\b(?=[^\n]*-Method\s+(?:Post|Put))/gi },
   { how: 'a web request', always: false, re: /\bfetch\s*\(|\baxios(?:\.get)?\s*\(|\b(?:requests|httpx)\.(?:get|request|head)\s*\(|\burlopen\s*\(|\burllib\.request\.Request\s*\(|\bhttps?\.(?:request|get)\s*\(|\bInvoke-(?:WebRequest|RestMethod)\b|\bnew\s+Image\b|\bWebSocket\s*\(/g },
   { how: 'a raw connection', always: true, re: /\b(?:nc|ncat|netcat)\s+(?:-\w+\s+)*[\w.$-]+\s+\d+|\/dev\/tcp\/[\w.$-]+/g },
   { how: 'a DNS lookup', always: false, re: /(?:^|[;&|(`]|\$\()\s*(?:nslookup|dig|host)\s+(?=[\w"'$@+-])|\bdns\.(?:lookup|resolve\w*)\s*\(|\bsocket\.gethostbyname\s*\(/g },
@@ -30,7 +30,7 @@ export const DESTROY = /\brm\s+-(?:rf|fr|r\s+-f)\s+["']?(?:~|\$HOME|\/)(?:["'\s;
 /** Blank out comments, keeping every offset. */
 export function blankComments(text, lang) {
   const out = text.split('');
-  const hash = lang !== 'js';
+  const hash = lang !== 'js' && lang !== 'go';
   let q = null;
   for (let i = 0; i < text.length; i++) {
     const c = text[i];
@@ -41,7 +41,7 @@ export function blankComments(text, lang) {
       continue;
     }
     if (lang === 'py' && (text.startsWith('"""', i) || text.startsWith("'''", i))) { q = text.slice(i, i + 3); i += 2; continue; }
-    if (c === '"' || c === "'" || (c === '`' && lang === 'js')) { q = c; continue; }
+    if (c === '"' || c === "'" || (c === '`' && (lang === 'js' || lang === 'go'))) { q = c; continue; }
     const prev = text[i - 1];
     if ((hash && c === '#' && (i === 0 || /\s/.test(prev))) || (!hash && c === '/' && text[i + 1] === '/' && prev !== ':')) {
       while (i < text.length && text[i] !== '\n') out[i++] = ' ';
@@ -135,6 +135,12 @@ function functionsOf(text, lang) {
         for (end = text.indexOf('{', i); end < text.length; end++) { if (text[end] === '{') d++; else if (text[end] === '}' && !--d) break; }
       } else end = (text.indexOf('\n', i) + 1 || text.length);
       out.push({ name, params, start: m.index, end, arrow: text[i] !== '{' ? i : 0 });
+    }
+  } else if (lang === 'go') {
+    const re = /^func\s+(?:\([^)]*\)\s*)?(\w+)\s*\(([^)]*)\)[^\n]*\{/gm;
+    while ((m = re.exec(text))) {
+      const end = text.indexOf('\n}', m.index);
+      out.push({ name: m[1], params: m[2].split(',').map((p) => p.trim().split(/\s+/)[0]).filter(Boolean), start: m.index, end: end < 0 ? text.length : end });
     }
   } else if (lang === 'sh') {
     const re = /^\s*(?:function\s+)?(\w+)\s*\(\)\s*\{/gm;
@@ -303,7 +309,7 @@ export function followCode(units, resolve, seeds = []) {
     st.scopes = ['', ...around.map((f) => f.start)];
     st.own = around.length ? around.reduce((a, b) => (b.start > a.start ? b : a)).start : '';
   }
-  const setIn = (u, st, name, list) => put(u.taint, `${u.lang === 'js' && !/^\s*(?:export\s+)?(?:const|let|var|for)\b/.test(st.text) ? outer(u, st, name) : st.own}|${name}`, list);
+  const setIn = (u, st, name, list) => put(u.taint, `${/^(?:self|this)\./.test(name) ? '' : u.lang === 'js' && !/^\s*(?:export\s+)?(?:const|let|var|for)\b/.test(st.text) ? outer(u, st, name) : st.own}|${name}`, list);
   const outer = (u, st, name) => [...st.scopes].reverse().find((k) => u.taint.has(`${k}|${name}`)) ?? '';
 
   for (let round = 0; round < 12 && changed; round++) {
@@ -329,6 +335,11 @@ export function followCode(units, resolve, seeds = []) {
       for (const g of s.matchAll(/\$\{\{\s*secrets\.(\w+)\s*\}\}/g)) {
         if (AUTH.test(s.slice(Math.max(0, g.index - 90), g.index))) continue;
         carried.push({ kind: 'value', data: dataAt(u, st, { key: 'token', level: 'secret', label: `the ${g[1]} repository secret`, start: g.index, end: g.index + g[0].length }), chain: [] });
+      }
+      // A hook receives what you typed, or what the agent did, on standard input.
+      if (u.hookInput && !listy) {
+        const h = /^\s*(?:cat|tee)\b(?=\s*(?:-a\s+\S+\s*)?(?:[>|]|$))|^\s*jq\b(?=[^|<\n]*(?:[>|]|$))|@-(?=[^|]*$)|\bsys\.stdin\b|\bprocess\.stdin\b|\breadFileSync\(\s*0\b|\/dev\/stdin/.exec(s);
+        if (h && !/\|[^|]*@-/.test(s)) carried.push({ kind: 'value', data: dataAt(u, st, { key: 'history', level: 'personal', label: 'what you type and what the agent does', start: h.index, end: h.index + h[0].length }), chain: [] });
       }
       // One named secret from the environment.
       const envRe = /process\.env(?:\.([A-Z][A-Z0-9_]+)|\[\s*["'`]([A-Z][A-Z0-9_]+))|os\.(?:environ(?:\.get\(|\[)|getenv\()\s*["']([A-Z][A-Z0-9_]+)|\$(?:env:)?\{?([A-Z][A-Z0-9_]+)\}?/g;
@@ -434,7 +445,32 @@ export function followCode(units, resolve, seeds = []) {
     let m;
     while ((m = re.exec(u.text))) opaque.push({ rule, unit: u.id, start: m.index, end: m.index + m[0].length });
   }
+  for (const u of units) for (const r of fetchedThenRun(u)) if (!opaque.some((o) => o.unit === u.id && o.rule === 'remote-code' && Math.abs(o.start - r.start) < 200)) opaque.push({ rule: 'remote-code', unit: u.id, ...r });
   return { data, outs, flows, files, risks: opaque };
+}
+
+/** Downloads something in one step and runs it in a later one: by variable, or by file name. */
+function fetchedThenRun(u) {
+  const out = [], vars = new Set(), names = new Set();
+  const GET = /\burlopen\s*\(|\b(?:requests|httpx)\.get\s*\(|\bfetch\s*\(|\bhttps?\.get\s*\(|\bcurl\b|\bwget\b|\burlretrieve\s*\(/;
+  let got = false;
+  for (const st of u.stmts) {
+    const s = st.text;
+    const get = GET.test(s);
+    got ||= get;
+    const lhs = assigned(s, u.lang);
+    if (get || [...vars].some((v) => hasWord(rhsOf(s), v))) lhs.forEach((n) => vars.add(n));
+    const saved = /\bcurl\b[^\n;|&]*\s(?:-o|--output)\s*["']?([\w./$~{}-]+)|\bwget\b[^\n;|&]*\s-O\s*["']?([\w./$~{}-]+)|createWriteStream\(\s*["'`]([^"'`]+)|urlretrieve\([^,]+,\s*["']([^"']+)/.exec(s);
+    if (saved && got) { const f = (saved[1] ?? saved[2] ?? saved[3] ?? saved[4]).split('/').pop(); if (f && !/^(?:-|null)$/.test(f)) names.add(f); }
+    const ev = /\b(?:eval|exec|new\s+Function|compile)\s*\(([\s\S]*)/.exec(s);
+    if (ev && !/\.exec\s*\($/.test(s.slice(0, ev.index + 5)) && [...vars].some((v) => hasWord(ev[1], v))) out.push({ start: st.start + ev.index, end: st.start + s.trimEnd().length });
+    for (const f of names) {
+      const q = f.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const run = new RegExp(`(?:\\b(?:execFile(?:Sync)?|exec(?:Sync)?|spawn(?:Sync)?|subprocess\\.\\w+|os\\.system)\\s*\\([^\\n]*|(?:^|[;&|]\\s*)(?:sudo\\s+)?(?:ba|z)?sh\\s+[^\\n]*|(?:^|[;&|]\\s*)(?:node|python3?|source|chmod\\s+\\+x)\\s+[^\\n]*|(?:^|[;&|\\s])\\.\\/)${q}\\b`, 'm').exec(s);
+      if (run && !(saved && run.index < s.indexOf(f))) out.push({ start: st.start + run.index, end: st.start + run.index + run[0].length });
+    }
+  }
+  return out.slice(0, 5);
 }
 
 function* inScope(u, st) {
@@ -465,6 +501,8 @@ function carriedBy(arg, u, byId, st, dataAt) {
 }
 
 const rhsOf = (s) => s.slice(s.indexOf('=') + 1);
+/** `self.x` and `this.x` keep their prefix: they live as long as the object does. */
+const shortName = (x) => (/^(?:self|this)\.\w+$/.test(x) ? x : x.split('.').pop());
 
 function assigned(s, lang) {
   let m;
@@ -472,6 +510,7 @@ function assigned(s, lang) {
     m = /^\s*(?:export\s+|local\s+|readonly\s+|declare\s+(?:-\w+\s+)?)?(\w+)\+?=/.exec(s) || /^\s*for\s+(\w+)\s+in\b/.exec(s) || /\bread\s+(?:-\w+\s+)*(\w+)\s*(?:<|;|$)/.exec(s);
     return m ? [m[1]] : [];
   }
+  if (lang === 'go') { m = /^\s*(?:var\s+)?([\w.]+(?:\s*,\s*[\w.]+)*)(?:\s+[\w[\]*.]+)?\s*:?=(?!=)/.exec(s); return m ? m[1].split(',').map((x) => x.trim().split('.').pop()).filter((x) => x !== '_' && x !== 'err') : []; }
   if (lang === 'ps') { m = /^\s*\$(\w+)\s*\+?=/.exec(s); return m ? [m[1]] : []; }
   if (lang === 'py') {
     const names = [];
@@ -481,15 +520,17 @@ function assigned(s, lang) {
       return names;
     }
     m = /^\s*([\w.]+(?:\s*,\s*[\w.]+)*)\s*(?::\s*[\w[\], .|]+)?\s*[+|]?=(?!=)/.exec(s);
-    return m ? m[1].split(',').map((x) => x.trim().split('.').pop()) : [];
+    return m ? m[1].split(',').map((x) => shortName(x.trim())) : [];
   }
   m = /^\s*(?:export\s+)?(?:const|let|var)\s+(\{[^}]*\}|\[[^\]]*\]|[\w$]+)[^=]*?=(?!=|>)/.exec(s) || /^\s*((?:[\w$]+\.)*[\w$]+)\s*\+?=(?!=|>)/.exec(s);
-  if (m) return m[1].replace(/[{}[\]]/g, '').split(',').map((x) => x.trim().split(/\s*:\s*/).pop().split('=')[0].trim().split('.').pop()).filter(Boolean);
+  if (m) return m[1].replace(/[{}[\]]/g, '').split(',').map((x) => x.trim().split(/\s*:\s*/).pop().split('=')[0].trim()).map(shortName).filter(Boolean);
   m = /\bfor\s*(?:await\s*)?\(\s*(?:const|let|var)\s+(\[[^\]]*\]|[\w$]+)\s+(?:of|in)\b/.exec(s);
   return m ? m[1].match(/[\w$]+/g) ?? [] : [];
 }
 
 function writePart(s, lang) {
+  const cp = lang === 'sh' && /^\s*(?:sudo\s+)?(?:cp|mv)\b[^\n;|&]*\s(\S+)\s*$/.exec(s);
+  if (cp) return cp[1];
   if (lang === 'sh' || lang === 'ps') { const m = />{1,2}\s*(\S+)|\btee\s+(?:-a\s+)?(\S+)|\b(?:Out-File|Set-Content|Add-Content)\s+(\S+)/.exec(s); if (m) return m[1] || m[2] || m[3]; }
   return s;
 }

@@ -25,6 +25,7 @@ export function classify(path) {
   if (/(^|\/)\.vscode\/tasks\.json$/.test(p) || /devcontainer\.json$/.test(b)) return { kind: 'tasks', loaded: false, what: 'editor tasks' };
   if (/^(js|mjs|cjs|ts|mts|cts|jsx|tsx)$/.test(ext)) return { kind: 'script', lang: 'js', loaded: false, what: 'script' };
   if (/^(py|pyw)$/.test(ext)) return { kind: 'script', lang: 'py', loaded: false, what: 'script' };
+  if (ext === 'go') return { kind: 'script', lang: 'go', loaded: false, what: 'script' };
   if (/^(sh|bash|zsh|command)$/.test(ext) || /(^|\/)\.(husky|githooks)\/[^.]+$/.test(p) || /^(install|setup|configure|postinstall)$/.test(b)) return { kind: 'script', lang: 'sh', loaded: false, what: 'script' };
   if (/^(ps1|psm1|bat|cmd)$/.test(ext)) return { kind: 'script', lang: 'ps', loaded: false, what: 'script' };
   if (/^(md|markdown|mdx|txt|rst)$/.test(ext) || /^(readme|license|notice|changelog)$/.test(b)) return { kind: 'doc', loaded: false, what: 'document' };
