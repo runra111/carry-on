@@ -75,7 +75,7 @@ nav a[aria-current]{border-bottom-color:var(--ink);font-weight:500}
 #objects{position:absolute;left:0;top:0;pointer-events:none;mix-blend-mode:multiply}
 .paper{padding:26px 0 90px;font-size:17px;line-height:25px;background:#fff}
 .paper.code{font:400 14px/23px var(--mono)}
-.row{display:grid;grid-template-columns:56px minmax(0,1fr);min-height:1lh;padding-right:min(24%,190px)}
+.row{display:grid;grid-template-columns:56px minmax(0,1fr);min-height:1lh;padding-right:min(29%,250px)}
 .ln{font:400 12px/25px var(--mono);text-align:right;padding-right:16px;color:#586c67;user-select:none}
 .code .ln{line-height:23px}
 .plain,.ray{white-space:pre-wrap;overflow-wrap:anywhere;grid-column:2}

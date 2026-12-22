@@ -11,7 +11,7 @@ export class Doc {
     this.rows = []; this.at = 0; this.items = [];
     let grab = false;
     const go = (e) => { this.set(this.rowAt(e.clientY - sheet.getBoundingClientRect().top)); };
-    beam.addEventListener('pointerdown', (e) => { grab = true; this.stop(); beam.setPointerCapture(e.pointerId); beam.focus({ preventScroll: true }); e.preventDefault(); });
+    beam.addEventListener('pointerdown', (e) => { grab = true; this.stop(); beam.setPointerCapture(e.pointerId); beam.focus({ preventScroll: true, focusVisible: false }); e.preventDefault(); });
     beam.addEventListener('pointermove', (e) => { if (grab) go(e); });
     for (const n of ['pointerup', 'pointercancel']) beam.addEventListener(n, () => { grab = false; });
     beam.addEventListener('keydown', (e) => {
