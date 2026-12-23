@@ -6,7 +6,7 @@
 
 **Track:** AI, Agentic Systems, Cybersecurity, and Dev Tools
 
-**Links:** repository https://github.com/runra111/carry-on, live page https://runra111.github.io/carry-on/, video https://youtu.be/1GBdOLgmx9c
+**Links:** repository https://github.com/runra111/carry-on, live page https://runra111.github.io/carry-on/, video https://youtu.be/ye_DP4muyVg
 
 ---
 
@@ -70,6 +70,7 @@ JavaScript, WebGL2, HTML, CSS, Node.js, GitHub Pages, Playwright (tests), Python
 ## Open-source libraries, APIs, templates and AI tools used
 
 - **AI tools:** Claude Code (Anthropic) wrote the code, the samples, the texts and the video under the entrant's direction. No AI model runs inside the product.
+- Narration: the voice in the video was generated with ElevenLabs (elevenlabs.io).
 - **Libraries in the product:** none. **APIs:** none. **Templates:** none.
 - **Fonts:** Barlow and Overpass Mono, SIL Open Font License 1.1.
 - **Development tools:** Node.js, Playwright, Microsoft Edge, FFmpeg.

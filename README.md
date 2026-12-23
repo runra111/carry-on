@@ -2,7 +2,7 @@
 
 X-ray an AI-agent extension before you install it.
 
-**Live page:** https://runra111.github.io/carry-on/ · **Video:** https://youtu.be/1GBdOLgmx9c
+**Live page:** https://runra111.github.io/carry-on/ · **Video:** https://youtu.be/ye_DP4muyVg
 
 Coding agents now load skills, plugins, hooks, MCP configs and rules files written by strangers. Each one is a mix of text the agent obeys and code your machine runs. A review in an editor misses two things: text that is there but not displayed, and steps that look harmless in each file but together carry a secret out.
 
